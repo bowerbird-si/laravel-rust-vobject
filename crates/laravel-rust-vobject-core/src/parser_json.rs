@@ -316,7 +316,18 @@ fn set_json_value(
 ) -> Result<(), VObjectError> {
     match prop.value_type {
         ValueType::Binary => {
-            let s = values.first().and_then(Value::as_str).unwrap_or("");
+            let s = if strict_binary {
+                if values.len() != 1 {
+                    return Err(VObjectError::InvalidData(
+                        "jCal/jCard binary property must have exactly one string value".to_owned(),
+                    ));
+                }
+                values[0].as_str().ok_or_else(|| {
+                    VObjectError::InvalidData("jCal/jCard binary value must be a string".to_owned())
+                })?
+            } else {
+                values.first().and_then(Value::as_str).unwrap_or("")
+            };
             let decoded = decode_base64_bounded(s, max_binary_bytes, strict_binary)?;
             prop.value = PropertyValue::Binary(decoded);
         }
@@ -375,6 +386,13 @@ fn set_json_value(
         }
         ValueType::Recur => {
             if let Some(obj) = values.first().and_then(Value::as_object) {
+                const MAX_RRULE_PARTS: usize = 64;
+                if obj.len() > MAX_RRULE_PARTS {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_parameters_per_property",
+                        detail: format!("RRULE exceeded {MAX_RRULE_PARTS} distinct parts"),
+                    });
+                }
                 let mut pairs = Vec::with_capacity(obj.len());
                 for (k, v) in obj {
                     let upper_k = k.to_ascii_uppercase();

@@ -7,8 +7,8 @@ Side-by-side mapping from PHP `sabre/vobject` 5.0.0 classes and methods to `lara
 | PHP `sabre/vobject` 5.0.0 | Rust `laravel-rust-vobject` |
 | --- | --- |
 | `Reader::read($data, $options, $charset)` | `Reader::read(input, options, charset)` / `Reader::read_with_limits(...)` / `Reader::read_single_strict(...)` |
-| `Reader::readJson($data)` | `Reader::read_json(input)` / `Reader::read_json_with_limits(...)` / `Reader::read_json_strict(...)` |
-| `Reader::readXML($data)` | `Reader::read_xml(input)` / `Reader::read_xml_with_limits(...)` / `Reader::read_xml_strict(...)` |
+| `Reader::readJson($data, $options)` | `Reader::read_json(input)` / `Reader::read_json_with_limits(...)` / `Reader::read_json_strict(...)` |
+| `Reader::readXML($data, $options)` | `Reader::read_xml(input)` / `Reader::read_xml_with_limits(...)` / `Reader::read_xml_strict(...)` |
 | `Writer::write($doc)` | `Writer::write(&doc)` |
 | `Writer::writeJson($doc)` | `Writer::write_json(&doc)` / `Writer::to_json_value(&doc)` |
 | `Writer::writeXml($doc)` | `Writer::write_xml(&doc)` |

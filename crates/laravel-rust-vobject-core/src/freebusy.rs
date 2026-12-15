@@ -54,7 +54,8 @@ impl FreeBusyData {
     }
 
     /// Inserts a busy/free interval `[start, end]` of `fb_type`, returning
-    /// [`VObjectError::LimitExceeded`] if the timeline would exceed `max_slots` intervals.
+    /// [`VObjectError::LimitExceeded`] atomically (without mutating existing slots) if the timeline
+    /// would exceed `max_slots` intervals. Zero-duration intervals (`start == end`) are a no-op.
     pub fn add_bounded(
         &mut self,
         mut start: i64,
@@ -62,7 +63,7 @@ impl FreeBusyData {
         fb_type: &str,
         max_slots: usize,
     ) -> Result<(), VObjectError> {
-        if start > self.end || end < self.start || self.slots.is_empty() || start > end {
+        if start > self.end || end < self.start || self.slots.is_empty() || start >= end {
             return Ok(());
         }
         if start < self.start {
@@ -70,6 +71,9 @@ impl FreeBusyData {
         }
         if end > self.end {
             end = self.end;
+        }
+        if start >= end {
+            return Ok(());
         }
 
         // Collect all existing intervals overlapping `[start, end]` in O(log N + k).
@@ -91,57 +95,84 @@ impl FreeBusyData {
         let first = affected[0].clone();
         let last = affected[affected.len() - 1].clone();
 
-        // Remove overwritten intervals.
-        for (s, _, _) in &affected {
-            self.slots.remove(s);
-        }
-
-        // Re-insert trimmed left/right fragments if any.
+        // Compute new fragments & final size BEFORE mutating `self.slots` so capacity errors are atomic.
         let mut new_s = start;
         let mut new_e = end;
-        if first.0 < start {
+        let left_frag = if first.0 < start {
             if first.2 == fb_type {
                 new_s = first.0;
+                None
             } else {
-                self.slots.insert(first.0, (start, first.2));
+                Some((first.0, start, first.2))
             }
-        }
-        if last.1 > end {
+        } else {
+            None
+        };
+        let right_frag = if last.1 > end {
             if last.2 == fb_type {
                 new_e = last.1;
+                None
             } else {
-                // Match PHP FreeBusyData: when splitting a single surrounding slot, the right
-                // fragment starts at `end` (adjacent seam set to `end` in PHP lines 124-125).
-                self.slots.insert(end, (last.1, last.2));
+                Some((end, last.1, last.2))
             }
-        }
+        } else {
+            None
+        };
 
-        // Merge with immediately touching left neighbor if same type.
-        if let Some((&ls, (le, lt))) = self.slots.range(..new_s).next_back()
-            && *le == new_s
-            && lt == fb_type
-        {
-            self.slots.remove(&ls);
+        let left_merge = if left_frag.is_none() {
+            self.slots
+                .range(..new_s)
+                .next_back()
+                .filter(|(_, (le, lt))| *le == new_s && lt == fb_type)
+                .map(|(&ls, _)| ls)
+        } else {
+            None
+        };
+        if let Some(ls) = left_merge {
             new_s = ls;
         }
-        // Merge with immediately touching right neighbor if same type.
-        if let Some((rs, (re, rt))) = self
-            .slots
-            .range(new_e..)
-            .next()
-            .map(|(&s, (e, t))| (s, (*e, t.clone())))
-            && rs == new_e
-            && rt == fb_type
-        {
-            self.slots.remove(&rs);
+        let right_merge = if right_frag.is_none() {
+            self.slots
+                .range(new_e..)
+                .next()
+                .filter(|(rs, (_, rt))| **rs == new_e && rt == fb_type)
+                .map(|(&rs, (re, _))| (rs, *re))
+        } else {
+            None
+        };
+        if let Some((_, re)) = right_merge {
             new_e = re;
         }
 
-        if self.slots.len() >= max_slots {
+        let removed_count =
+            affected.len() + usize::from(left_merge.is_some()) + usize::from(right_merge.is_some());
+        let added_count = 1 + usize::from(left_frag.is_some()) + usize::from(right_frag.is_some());
+        let final_len = self
+            .slots
+            .len()
+            .saturating_sub(removed_count)
+            .saturating_add(added_count);
+        if final_len > max_slots {
             return Err(VObjectError::LimitExceeded {
                 limit: "max_properties",
                 detail: format!("free-busy timeline exceeded {max_slots} intervals"),
             });
+        }
+
+        for (s, _, _) in &affected {
+            self.slots.remove(s);
+        }
+        if let Some(ls) = left_merge {
+            self.slots.remove(&ls);
+        }
+        if let Some((rs, _)) = right_merge {
+            self.slots.remove(&rs);
+        }
+        if let Some((s, e, t)) = left_frag {
+            self.slots.insert(s, (e, t));
+        }
+        if let Some((s, e, t)) = right_frag {
+            self.slots.insert(s, (e, t));
         }
         self.slots.insert(new_s, (new_e, fb_type.to_owned()));
         Ok(())
@@ -291,9 +322,20 @@ impl FreeBusyGenerator {
             if p == 0 { 10 } else { p }
         });
 
-        let mut kept: Vec<&Component> = Vec::new();
+        struct KeptAvailability<'a> {
+            comp: &'a Component,
+            raw_s_ts: Option<i64>,
+            raw_e_ts: Option<i64>,
+            start: ZonedDateTime,
+            end: ZonedDateTime,
+        }
+
+        let mut kept: Vec<KeptAvailability<'_>> = Vec::new();
+        let mut comparisons = 0usize;
         for vavail in comps {
             let (raw_s, raw_e) = vavail.effective_start_end(Some(&vavail_doc.root))?;
+            let raw_s_ts = raw_s.as_ref().map(|s| s.timestamp().as_second());
+            let raw_e_ts = raw_e.as_ref().map(|e| e.timestamp().as_second());
             let comp_start = match raw_s {
                 Some(ref s) if s.timestamp() >= self.start.timestamp() => s.clone(),
                 _ => self.start.clone(),
@@ -306,35 +348,46 @@ impl FreeBusyGenerator {
             {
                 continue;
             }
+            let cs_ts = comp_start.timestamp().as_second();
+            let ce_ts = comp_end.timestamp().as_second();
             let mut covered = false;
             for higher in &kept {
-                let (hs, he) = higher.effective_start_end(Some(&vavail_doc.root))?;
-                let s_ok = hs.is_none_or(|s| s.timestamp() < comp_start.timestamp());
-                let e_ok = he.is_none_or(|e| e.timestamp() > comp_end.timestamp());
+                comparisons += 1;
+                if comparisons > self.limits.max_rrule_steps {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_rrule_steps",
+                        detail: format!(
+                            "VAVAILABILITY selection exceeded {} comparisons",
+                            self.limits.max_rrule_steps
+                        ),
+                    });
+                }
+                let s_ok = higher.raw_s_ts.is_none_or(|s| s < cs_ts);
+                let e_ok = higher.raw_e_ts.is_none_or(|e| e > ce_ts);
                 if s_ok && e_ok {
                     covered = true;
                     break;
                 }
             }
             if !covered {
-                kept.push(vavail);
+                kept.push(KeptAvailability {
+                    comp: vavail,
+                    raw_s_ts,
+                    raw_e_ts,
+                    start: comp_start,
+                    end: comp_end,
+                });
             }
         }
 
-        for vavail in kept.into_iter().rev() {
+        for entry in kept.into_iter().rev() {
+            let vavail = entry.comp;
+            let vavail_start = entry.start;
+            let vavail_end = entry.end;
             let busy_type = vavail
                 .first_property("BUSYTYPE")
                 .map(|p| p.value_string().to_ascii_uppercase())
                 .unwrap_or_else(|| "BUSY-UNAVAILABLE".to_owned());
-            let (raw_s, raw_e) = vavail.effective_start_end(Some(&vavail_doc.root))?;
-            let vavail_start = match raw_s {
-                Some(ref s) if s.timestamp() >= self.start.timestamp() => s.clone(),
-                _ => self.start.clone(),
-            };
-            let vavail_end = match raw_e {
-                Some(ref e) if e.timestamp() <= self.end.timestamp() => e.clone(),
-                _ => self.end.clone(),
-            };
 
             Self::record_interval(
                 fb_data,

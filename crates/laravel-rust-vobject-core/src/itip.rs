@@ -483,6 +483,38 @@ impl Broker {
             let is_cancel = new_insts.is_empty() || event_info.status.as_deref() == Some("CANCELLED");
 
             let (method, significant) = if is_cancel {
+                let mut cancel_bytes = event_info
+                    .uid
+                    .len()
+                    .saturating_add(organizer.len())
+                    .saturating_add(href.len())
+                    .saturating_add(event_info.organizer_name.as_deref().map_or(0, str::len))
+                    .saturating_add(name.as_deref().map_or(0, str::len))
+                    .saturating_add(128);
+                let mut cancel_props = 5usize;
+                if let Some(first_ev) = calendar.root.first_component("VEVENT") {
+                    for pname in ["SUMMARY", "DTSTART", "DTEND", "DURATION"] {
+                        if let Some(p) = first_ev.first_property(pname) {
+                            cancel_props += 1;
+                            cancel_bytes =
+                                cancel_bytes.saturating_add(crate::util::estimate_property_bytes(p));
+                        }
+                    }
+                }
+                total_props = total_props.saturating_add(cancel_props);
+                total_bytes = total_bytes.saturating_add(cancel_bytes);
+                if total_props > self.limits.max_properties {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_properties",
+                        detail: format!("iTIP output properties exceeded {}", self.limits.max_properties),
+                    });
+                }
+                if total_bytes > self.limits.max_input_bytes {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_input_bytes",
+                        detail: format!("iTIP output size exceeded {} bytes", self.limits.max_input_bytes),
+                    });
+                }
                 ical_msg
                     .root
                     .set_property(Property::new("METHOD", "CANCEL", ValueType::FlatText));
@@ -561,6 +593,27 @@ impl Broker {
                             .cloned()
                             .collect();
                         if !exceptions.is_empty() {
+                            let exc_bytes: usize = exceptions.iter().map(String::len).sum();
+                            total_props = total_props.saturating_add(1);
+                            total_bytes = total_bytes.saturating_add(exc_bytes.saturating_add(32));
+                            if total_props > self.limits.max_properties {
+                                return Err(VObjectError::LimitExceeded {
+                                    limit: "max_properties",
+                                    detail: format!(
+                                        "iTIP output properties exceeded {}",
+                                        self.limits.max_properties
+                                    ),
+                                });
+                            }
+                            if total_bytes > self.limits.max_input_bytes {
+                                return Err(VObjectError::LimitExceeded {
+                                    limit: "max_input_bytes",
+                                    detail: format!(
+                                        "iTIP output size exceeded {} bytes",
+                                        self.limits.max_input_bytes
+                                    ),
+                                });
+                            }
                             if let Some(exd) = cur_ev.first_property_mut("EXDATE") {
                                 let mut parts = exd.parts();
                                 parts.extend(exceptions);

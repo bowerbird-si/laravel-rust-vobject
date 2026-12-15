@@ -970,25 +970,22 @@ impl Property {
 
         if val.contains('\n') || val.contains('\r') {
             header.push_str(";ENCODING=QUOTED-PRINTABLE:");
-            let mut last_line = Some(header);
+            let mut cur_line = header;
             let mut out = String::new();
             for &b in val.as_bytes() {
-                let buf = last_line.get_or_insert_with(String::new);
-                if (32..=126).contains(&b) && b != b'=' {
-                    buf.push(b as char);
-                } else {
-                    buf.push_str(&format!("={b:02X}"));
-                }
-                if buf.len() >= 75 {
-                    out.push_str(buf);
+                if cur_line.len() >= 75 {
+                    out.push_str(&cur_line);
                     out.push_str("=\r\n ");
-                    last_line = None;
+                    cur_line.clear();
+                }
+                if (32..=126).contains(&b) && b != b'=' {
+                    cur_line.push(b as char);
+                } else {
+                    cur_line.push_str(&format!("={b:02X}"));
                 }
             }
-            if let Some(rem) = last_line {
-                out.push_str(&rem);
-                out.push_str("\r\n");
-            }
+            out.push_str(&cur_line);
+            out.push_str("\r\n");
             return out;
         }
 

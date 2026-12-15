@@ -1223,4 +1223,70 @@ END:VCALENDAR\r\n";
             ..
         })
     ));
+
+    // 10. Final audit regressions: trailing XML text/entity, strict JSON binary shape, vCard 2.1 exact 75-byte QP fold, atomic FreeBusyData capacity, and zero-duration no-op.
+    assert!(Reader::read_xml_strict(
+        r#"<?xml version="1.0"?><vcards xmlns="urn:ietf:params:xml:ns:vcard-4.0"><vcard><fn><text>A</text></fn></vcard></vcards>TRAILING"#,
+        Limits::strict()
+    ).is_err());
+    assert!(Reader::read_xml_strict(
+        r#"<?xml version="1.0"?><vcards xmlns="urn:ietf:params:xml:ns:vcard-4.0"><vcard><fn><text>A</text></fn></vcard></vcards>&unknown;"#,
+        Limits::strict()
+    ).is_err());
+    assert!(
+        Reader::read_json_strict(
+            r#"["vcalendar",[["attach",{},"binary",123]],[]]"#,
+            Limits::strict()
+        )
+        .is_err()
+    );
+    assert!(
+        Reader::read_json_strict(
+            r#"["vcalendar",[["attach",{},"binary","SGVsbG8=","extra"]],[]]"#,
+            Limits::strict()
+        )
+        .is_err()
+    );
+
+    // vCard 2.1 quoted-printable exact 75-byte fold boundary terminates cleanly before next property.
+    let mut v21_fold = Document::new_vcard_empty();
+    v21_fold
+        .root
+        .add_property(Property::new("VERSION", "2.1", ValueType::FlatText));
+    // "NOTE;ENCODING=QUOTED-PRINTABLE:" is 31 bytes -> 43 'a's + "\n" (=0A, 3 bytes) hits fold boundary.
+    let note_val = format!("{}\n", "a".repeat(44));
+    v21_fold
+        .root
+        .add_property(Property::new("NOTE", note_val.clone(), ValueType::Text));
+    v21_fold
+        .root
+        .add_property(Property::new("FN", "Jane", ValueType::FlatText));
+    let ser_v21 = Writer::write(&v21_fold);
+    assert!(!ser_v21.contains("=\r\n FN:"));
+    let reparsed_v21 = Reader::read(&ser_v21, ReadOptions::NONE, Charset::Utf8).unwrap();
+    assert_eq!(
+        reparsed_v21
+            .root
+            .first_property("FN")
+            .map(Property::value_string)
+            .as_deref(),
+        Some("Jane")
+    );
+    assert_eq!(
+        reparsed_v21
+            .root
+            .first_property("NOTE")
+            .map(Property::value_string)
+            .as_deref(),
+        Some(note_val.as_str())
+    );
+
+    // FreeBusyData zero-duration no-op + atomic capacity failure.
+    let mut fb = FreeBusyData::new(0, 100);
+    fb.add_bounded(50, 50, "BUSY", 2).unwrap();
+    assert_eq!(fb.data().len(), 1);
+    assert!(fb.add_bounded(20, 40, "BUSY", 2).is_err());
+    assert_eq!(fb.data().len(), 1);
+    assert_eq!(fb.data()[0].start, 0);
+    assert_eq!(fb.data()[0].end, 100);
 }

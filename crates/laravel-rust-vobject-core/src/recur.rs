@@ -67,6 +67,13 @@ impl RRuleIterator {
         start_date: ZonedDateTime,
         limits: Limits,
     ) -> Result<Self, VObjectError> {
+        const MAX_RRULE_PARTS: usize = 64;
+        if parts.len() > MAX_RRULE_PARTS {
+            return Err(VObjectError::LimitExceeded {
+                limit: "max_parameters_per_property",
+                detail: format!("RRULE exceeded {MAX_RRULE_PARTS} distinct parts"),
+            });
+        }
         let mut frequency: Option<Frequency> = None;
         let mut count: Option<usize> = None;
         let mut interval: i64 = 1;
@@ -237,12 +244,19 @@ impl RRuleIterator {
                     by_month = Some(ms);
                 }
                 "BYSETPOS" => {
+                    let mut seen = HashSet::with_capacity(vals.len().min(732));
                     let mut sps = Vec::with_capacity(vals.len().min(732));
                     for v in vals {
                         let sp = v
                             .parse::<i16>()
                             .map_err(|_| VObjectError::InvalidData(format!("Invalid BYSETPOS value: {v}")))?;
-                        if !sps.contains(&sp) {
+                        if !(-366..=-1).contains(&sp) && !(1..=366).contains(&sp) {
+                            return Err(VObjectError::InvalidData(
+                                "BYSETPOS in RRULE must have value(s) from 1 to 366, or -366 to -1!"
+                                    .to_owned(),
+                            ));
+                        }
+                        if seen.insert(sp) {
                             sps.push(sp);
                         }
                     }
@@ -1302,7 +1316,11 @@ impl EventIterator {
 
     fn charge_step(&mut self, context: &str) -> Result<(), VObjectError> {
         self.steps_used = self.steps_used.saturating_add(1);
-        if self.steps_used > self.limits.max_rrule_steps {
+        let inner_steps = match &self.recur {
+            InnerRecur::RRule(rr) => rr.steps_used,
+            InnerRecur::RDate(_) => 0,
+        };
+        if self.steps_used.saturating_add(inner_steps) > self.limits.max_rrule_steps {
             return Err(VObjectError::LimitExceeded {
                 limit: "max_rrule_steps",
                 detail: format!("{context} exceeded {} steps", self.limits.max_rrule_steps),
@@ -1391,6 +1409,9 @@ impl EventIterator {
             while self.recur.valid() {
                 self.charge_step("EventIterator exception scan")?;
                 let d = self.recur.current();
+                if let InnerRecur::RRule(ref mut rr) = self.recur {
+                    rr.limits.max_rrule_steps = self.limits.max_rrule_steps.saturating_sub(self.steps_used);
+                }
                 self.recur.advance()?;
                 if let Some(dt) = d
                     && !self.exceptions.contains(&dt.timestamp().as_second())
@@ -1476,10 +1497,27 @@ pub fn expand_vcalendar(
     let mut new_children: Vec<Child> = Vec::new();
     let mut recurring_order: Vec<String> = Vec::new();
     let mut recurring_map: BTreeMap<String, Vec<Component>> = BTreeMap::new();
+    let mut total_instances = 0usize;
+    let mut total_props = 0usize;
+    let mut total_bytes = 0usize;
 
     for child in calendar.root.children_grouped_order() {
         match child {
             Child::Property(p) if p.name != "PRODID" => {
+                total_props = total_props.saturating_add(1);
+                total_bytes = total_bytes.saturating_add(crate::util::estimate_property_bytes(p));
+                if total_props > limits.max_properties {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_properties",
+                        detail: format!("expanded calendar exceeded {} properties", limits.max_properties),
+                    });
+                }
+                if total_bytes > limits.max_input_bytes {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_input_bytes",
+                        detail: format!("expanded calendar exceeded {} bytes", limits.max_input_bytes),
+                    });
+                }
                 new_children.push(Child::Property(p.clone()));
             }
             Child::Component(c) if c.name != "VTIMEZONE" => {
@@ -1504,6 +1542,27 @@ pub fn expand_vcalendar(
                 } else if c.name == "VEVENT"
                     && vevent_is_in_time_range(c, Some(&calendar.root), start, end, limits)?
                 {
+                    total_instances += 1;
+                    if total_instances > limits.max_recurrences {
+                        return Err(VObjectError::MaxInstancesExceeded(limits.max_recurrences));
+                    }
+                    total_props = total_props.saturating_add(count_component_properties(c));
+                    total_bytes = total_bytes.saturating_add(estimate_component_bytes(c));
+                    if total_props > limits.max_properties {
+                        return Err(VObjectError::LimitExceeded {
+                            limit: "max_properties",
+                            detail: format!(
+                                "expanded calendar exceeded {} properties",
+                                limits.max_properties
+                            ),
+                        });
+                    }
+                    if total_bytes > limits.max_input_bytes {
+                        return Err(VObjectError::LimitExceeded {
+                            limit: "max_input_bytes",
+                            detail: format!("expanded calendar exceeded {} bytes", limits.max_input_bytes),
+                        });
+                    }
                     let mut cloned = c.clone();
                     strip_timezones(&mut cloned, &tz, Some(&calendar.root))?;
                     new_children.push(Child::Component(cloned));
@@ -1512,22 +1571,6 @@ pub fn expand_vcalendar(
             _ => {}
         }
     }
-
-    let mut total_instances = 0usize;
-    let mut total_props: usize = new_children
-        .iter()
-        .map(|c| match c {
-            Child::Property(_) => 1,
-            Child::Component(comp) => count_component_properties(comp),
-        })
-        .sum();
-    let mut total_bytes: usize = new_children
-        .iter()
-        .map(|c| match c {
-            Child::Property(p) => crate::util::estimate_property_bytes(p),
-            Child::Component(comp) => estimate_component_bytes(comp),
-        })
-        .sum();
 
     for uid in recurring_order {
         let Some(events) = recurring_map.remove(&uid) else {

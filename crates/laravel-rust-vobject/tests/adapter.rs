@@ -219,6 +219,21 @@ async fn rule_enforces_limits_and_blocks_xml_xxe() {
         .await
         .assert_unprocessable();
 
+    // Trailing non-whitespace text or entity reference outside XML root rejected by VObjectRule.
+    let trailing_xml_text = format!("{valid_xcal}trailing-text");
+    app.post("/xml")
+        .header("accept", "application/json")
+        .json(serde_json::json!({ "payload": trailing_xml_text }))
+        .await
+        .assert_unprocessable();
+
+    let trailing_xml_entity = format!("{valid_xcal}&undeclared;");
+    app.post("/xml")
+        .header("accept", "application/json")
+        .json(serde_json::json!({ "payload": trailing_xml_entity }))
+        .await
+        .assert_unprocessable();
+
     // Missing END:VCALENDAR or trailing bytes after END:VCALENDAR rejected by VObjectRule.
     let missing_end = VALID_ICS.trim_end_matches("END:VCALENDAR\r\n");
     app.post("/calendar")

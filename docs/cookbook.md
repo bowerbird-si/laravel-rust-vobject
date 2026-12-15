@@ -28,7 +28,7 @@ async fn store(Valid(form): Valid<UploadCalendar>) -> String {
 }
 ```
 
-`VObjectRule` validates the entire upload as a single well-terminated document (rejecting missing `END:` terminators, trailing bytes, multi-child XML wrappers, and malformed base64 payloads), opens Unix uploads with `O_NOFOLLOW | O_NONBLOCK`, caps file size at `Limits::max_input_bytes`, blocks XML `DOCTYPE`/entity declarations, and never reflects raw file content into validation messages.
+`VObjectRule` validates the entire upload as a single well-terminated document (rejecting missing `END:` terminators, trailing non-whitespace bytes, multi-child XML wrappers, and malformed base64 payloads), opens Unix uploads with `O_NOFOLLOW | O_NONBLOCK`, caps file size at `Limits::max_input_bytes`, blocks XML `DOCTYPE`/entity declarations, and never reflects raw file content into validation messages.
 
 ## Return inline, download, jCal, xCal, and mail attachment responses
 

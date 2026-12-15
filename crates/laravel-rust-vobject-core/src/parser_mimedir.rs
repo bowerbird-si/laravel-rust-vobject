@@ -498,8 +498,27 @@ impl<'a> MimeDirParser<'a> {
             .is_some_and(|v| v.eq_ignore_ascii_case("QUOTED-PRINTABLE"));
 
         if is_qp {
+            if self.strict_binary && prop.value_type == ValueType::Binary {
+                return Err(VObjectError::InvalidData(
+                    "QUOTED-PRINTABLE encoding is not valid for BINARY properties".to_owned(),
+                ));
+            }
             let qp_raw = self.extract_quoted_printable_value()?;
             let decoded_bytes = quoted_printable_decode(&qp_raw);
+            if prop.value_type == ValueType::Binary {
+                if decoded_bytes.len() > self.limits.max_binary_decoded_bytes {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_binary_decoded_bytes",
+                        detail: format!(
+                            "binary property size {} exceeds limit {}",
+                            decoded_bytes.len(),
+                            self.limits.max_binary_decoded_bytes
+                        ),
+                    });
+                }
+                prop.value = PropertyValue::Binary(decoded_bytes);
+                return Ok(Some(prop));
+            }
             let charset = self.effective_charset(doc, &prop)?;
             let decoded = decode_with_charset(&decoded_bytes, charset);
             if prop.value_type == ValueType::FlatText {
@@ -523,6 +542,23 @@ impl<'a> MimeDirParser<'a> {
                         self.limits.max_binary_decoded_bytes,
                         self.strict_binary,
                     )?;
+                } else if prop.value_type == ValueType::Binary {
+                    if self.strict_binary {
+                        return Err(VObjectError::InvalidData(
+                            "BINARY property must contain valid UTF-8 base64".to_owned(),
+                        ));
+                    }
+                    if raw_value_bytes.len() > self.limits.max_binary_decoded_bytes {
+                        return Err(VObjectError::LimitExceeded {
+                            limit: "max_binary_decoded_bytes",
+                            detail: format!(
+                                "binary property size {} exceeds limit {}",
+                                raw_value_bytes.len(),
+                                self.limits.max_binary_decoded_bytes
+                            ),
+                        });
+                    }
+                    prop.value = PropertyValue::RawBytes(raw_value_bytes.to_vec());
                 } else {
                     // Preserve raw non-UTF-8 bytes so validate() / validate(REPAIR) can detect and fix.
                     prop.value = PropertyValue::RawBytes(raw_value_bytes.to_vec());

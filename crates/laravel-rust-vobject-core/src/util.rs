@@ -141,6 +141,9 @@ pub(crate) fn estimate_property_bytes(prop: &Property) -> usize {
     if let Some(g) = &prop.group {
         total = total.saturating_add(g.len());
     }
+    if let Some(ls) = &prop.line_string {
+        total = total.saturating_add(ls.len());
+    }
     for param in &prop.parameters {
         total = total.saturating_add(param.name.len().saturating_add(4));
         for v in &param.values {

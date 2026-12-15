@@ -281,13 +281,15 @@ fn validate_component(
         }
     }
 
-    // Remove properties marked for removal during repair (e.g. RRULE without FREQ).
+    // Remove properties marked for removal during repair (e.g. RRULE without FREQ) in one O(N) pass.
     if !remove_indices.is_empty() {
-        remove_indices.sort_unstable();
-        remove_indices.dedup();
-        for idx in remove_indices.into_iter().rev() {
-            comp.children.remove(idx);
-        }
+        let remove_set: HashSet<usize> = remove_indices.into_iter().collect();
+        let mut idx = 0usize;
+        comp.children.retain(|_| {
+            let keep = !remove_set.contains(&idx);
+            idx += 1;
+            keep
+        });
     }
 
     // Cardinality rules.
