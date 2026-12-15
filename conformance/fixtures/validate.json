@@ -1,0 +1,297 @@
+{
+    "provenance": {
+        "php": "8.5",
+        "packages": {
+            "sabre/uri": "3.1.0",
+            "sabre/vobject": "5.0.0",
+            "sabre/xml": "4.1.0"
+        },
+        "generator": "conformance/php/generate.php"
+    },
+    "group": "validate",
+    "cases": {
+        "validate-ical-valid": {
+            "ability": "validate.icalendar",
+            "expected": {
+                "warnings": [],
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-ok@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T100000Z\r\nSUMMARY:Valid Event\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "validate-ical-missing-required-repair": {
+            "ability": "validate.icalendar",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 1,
+                        "message": "UID MUST appear exactly once in a VEVENT component",
+                        "node_name": "VEVENT"
+                    },
+                    {
+                        "level": 1,
+                        "message": "DTSTAMP MUST appear exactly once in a VEVENT component",
+                        "node_name": "VEVENT"
+                    },
+                    {
+                        "level": 1,
+                        "message": "SUMMARY MUST NOT appear more than once in a VEVENT component",
+                        "node_name": "VEVENT"
+                    },
+                    {
+                        "level": 1,
+                        "message": "PRODID MUST appear exactly once in a VCALENDAR component",
+                        "node_name": "VCALENDAR"
+                    },
+                    {
+                        "level": 1,
+                        "message": "VERSION MUST appear exactly once in a VCALENDAR component",
+                        "node_name": "VCALENDAR"
+                    }
+                ],
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nBEGIN:VEVENT\r\nDTSTART:20260120T100000Z\r\nUID:<DYNAMIC_UID>\r\nDTSTAMP:<DYNAMIC_DTSTAMP>\r\nSUMMARY:No UID or DTSTAMP\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "validate-ical-wrong-version-and-empty": {
+            "ability": "validate.icalendar",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 3,
+                        "message": "Only iCalendar version 2.0 as defined in rfc5545 is supported.",
+                        "node_name": "VCALENDAR"
+                    },
+                    {
+                        "level": 3,
+                        "message": "An iCalendar object must have at least 1 component.",
+                        "node_name": "VCALENDAR"
+                    }
+                ],
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:1.0\r\nPRODID:-//Example//Test//EN\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "validate-ical-caldav-violations": {
+            "ability": "validate.icalendar",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 3,
+                        "message": "DUE must occur after DTSTART",
+                        "node_name": "DUE"
+                    },
+                    {
+                        "level": 3,
+                        "message": "A calendar object on a CalDAV server may only have components with the same UID.",
+                        "node_name": "VCALENDAR"
+                    },
+                    {
+                        "level": 3,
+                        "message": "A calendar object on a CalDAV server may only have 1 type of component (VEVENT, VTODO or VJOURNAL).",
+                        "node_name": "VCALENDAR"
+                    },
+                    {
+                        "level": 3,
+                        "message": "A calendar object on a CalDAV server MUST NOT have a METHOD property.",
+                        "node_name": "VCALENDAR"
+                    }
+                ],
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T100000Z\r\nEND:VEVENT\r\nBEGIN:VTODO\r\nUID:uid-2@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T100000Z\r\nDUE:20260119T100000Z\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "validate-ical-duplicate-master-and-vavail": {
+            "ability": "validate.icalendar",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 3,
+                        "message": "DTEND and DURATION cannot both be present",
+                        "node_name": "VAVAILABILITY"
+                    },
+                    {
+                        "level": 3,
+                        "message": "More than one master object was found for the object with UID dup@example.test",
+                        "node_name": "VCALENDAR"
+                    }
+                ],
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:dup@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T100000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:dup@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260121T100000Z\r\nEND:VEVENT\r\nBEGIN:VAVAILABILITY\r\nUID:avail-1@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T080000Z\r\nDTEND:20260120T170000Z\r\nDURATION:PT9H\r\nEND:VAVAILABILITY\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "validate-ical-bad-datetime-and-rrule-repair": {
+            "ability": "validate.icalendar",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 3,
+                        "message": "The supplied value (not-a-date) is not a correct DATE-TIME",
+                        "node_name": "DTSTART"
+                    },
+                    {
+                        "level": 1,
+                        "message": "BYMONTH in RRULE must have value(s) between 1 and 12!",
+                        "node_name": "RRULE"
+                    },
+                    {
+                        "level": 1,
+                        "message": "BYWEEKNO in RRULE must have value(s) from -53 to -1, or 1 to 53!",
+                        "node_name": "RRULE"
+                    },
+                    {
+                        "level": 1,
+                        "message": "BYYEARDAY in RRULE must have value(s) from -366 to -1, or 1 to 366!",
+                        "node_name": "RRULE"
+                    },
+                    {
+                        "level": 1,
+                        "message": "Invalid value for INTERVAL in RRULE",
+                        "node_name": "RRULE"
+                    }
+                ],
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-bad-rr@example.test\r\nDTSTAMP:<DYNAMIC_DTSTAMP>\r\nDTSTART:not-a-date\r\nRRULE:FREQ=YEARLY;BYMONTH=1;BYWEEKNO=5;BYYEARDAY=10\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "validate-ical-rrule-missing-freq-repair": {
+            "ability": "validate.icalendar",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 1,
+                        "message": "FREQ is required in RRULE",
+                        "node_name": "RRULE"
+                    }
+                ],
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-nofreq@example.test\r\nDTSTAMP:<DYNAMIC_DTSTAMP>\r\nDTSTART:20260120T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "validate-vcard-valid-40": {
+            "ability": "validate.vcard",
+            "expected": {
+                "warnings": [],
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nFN:Jane Van Placeholder\r\nN:Van Placeholder;Jane;;;\r\nEND:VCARD\r\n"
+            }
+        },
+        "validate-vcard-carddav-21-and-missing-uid": {
+            "ability": "validate.vcard",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 3,
+                        "message": "CardDAV servers are not allowed to accept vCard 2.1.",
+                        "node_name": "VCARD"
+                    },
+                    {
+                        "level": 3,
+                        "message": "vCards on CardDAV servers MUST have a UID property.",
+                        "node_name": "VCARD"
+                    }
+                ],
+                "serialized": "BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Jane Van Placeholder\r\nEND:VCARD\r\n"
+            }
+        },
+        "validate-vcard-repair-fn-from-n-and-pad-adr": {
+            "ability": "validate.vcard",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 1,
+                        "message": "The N property must have at least 5 values. It only has 2",
+                        "node_name": "N"
+                    },
+                    {
+                        "level": 1,
+                        "message": "The ADR property must have at least 7 values. It only has 3",
+                        "node_name": "ADR"
+                    },
+                    {
+                        "level": 1,
+                        "message": "ENCODING=BASE64 has been transformed to ENCODING=B.",
+                        "node_name": "PHOTO"
+                    },
+                    {
+                        "level": 1,
+                        "message": "Adding a UID to a vCard property is recommended.",
+                        "node_name": "VCARD"
+                    },
+                    {
+                        "level": 1,
+                        "message": "The FN property must appear in the VCARD component exactly 1 time",
+                        "node_name": "VCARD"
+                    }
+                ],
+                "serialized": "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Van Placeholder;Jane;;;\r\nADR:;;100 Example Ave;;;;\r\nPHOTO;ENCODING=B:SGVsbG8=\r\nUID:<DYNAMIC_UID>\r\nFN:Jane Van Placeholder\r\nEND:VCARD\r\n"
+            }
+        },
+        "validate-vcard-repair-fn-from-org": {
+            "ability": "validate.vcard",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 1,
+                        "message": "The FN property must appear in the VCARD component exactly 1 time",
+                        "node_name": "VCARD"
+                    }
+                ],
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nORG:Example Corp\r\nFN:Example Corp\r\nEND:VCARD\r\n"
+            }
+        },
+        "validate-vcard-repair-fn-from-email": {
+            "ability": "validate.vcard",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 1,
+                        "message": "The FN property must appear in the VCARD component exactly 1 time",
+                        "node_name": "VCARD"
+                    }
+                ],
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nEMAIL:alex@example.test\r\nFN:alex@example.test\r\nEND:VCARD\r\n"
+            }
+        },
+        "validate-vcard-bad-version-encoding-bday-propname-repair": {
+            "ability": "validate.vcard",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 3,
+                        "message": "The supplied value (not-a-bday) is not a correct DATE-AND-OR-TIME property",
+                        "node_name": "BDAY"
+                    },
+                    {
+                        "level": 1,
+                        "message": "The property name: X_BAD_PROP contains invalid characters. Only A-Z, 0-9 and - are allowed",
+                        "node_name": "X-BAD-PROP"
+                    },
+                    {
+                        "level": 3,
+                        "message": "Only vcard version 4.0 (RFC6350), version 3.0 (RFC2426) or version 2.1 (icm-vcard-2.1) are supported.",
+                        "node_name": "VCARD"
+                    }
+                ],
+                "serialized": "BEGIN:VCARD\r\nVERSION:2.1\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nFN:Sam Test\r\nBDAY:not-a-bday\r\nX-BAD-PROP:ok\r\nEND:VCARD\r\n"
+            }
+        },
+        "validate-vcard40-encoding-forbidden": {
+            "ability": "validate.vcard",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 3,
+                        "message": "ENCODING parameter is not valid in vCard 4.",
+                        "node_name": "PHOTO"
+                    }
+                ],
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nFN:Sam Test\r\nPHOTO;ENCODING=b;VALUE=URI:SGVsbG8=\r\nEND:VCARD\r\n"
+            }
+        },
+        "validate-vcard-control-char-repair": {
+            "ability": "validate.vcard",
+            "expected": {
+                "warnings": [
+                    {
+                        "level": 1,
+                        "message": "Property contained a control character (0x07)",
+                        "node_name": "FN"
+                    }
+                ],
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nFN:SamTest\r\nEND:VCARD\r\n"
+            }
+        }
+    }
+}

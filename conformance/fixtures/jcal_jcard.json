@@ -1,0 +1,447 @@
+{
+    "provenance": {
+        "php": "8.5",
+        "packages": {
+            "sabre/uri": "3.1.0",
+            "sabre/vobject": "5.0.0",
+            "sabre/xml": "4.1.0"
+        },
+        "generator": "conformance/php/generate.php"
+    },
+    "group": "jcal_jcard",
+    "cases": {
+        "jcal-write-event-full": {
+            "ability": "writer.write_json",
+            "expected": {
+                "json": [
+                    "vcalendar",
+                    [
+                        [
+                            "version",
+                            [],
+                            "text",
+                            "2.0"
+                        ],
+                        [
+                            "prodid",
+                            [],
+                            "text",
+                            "-//Example//Test//EN"
+                        ],
+                        [
+                            "calscale",
+                            [],
+                            "text",
+                            "GREGORIAN"
+                        ]
+                    ],
+                    [
+                        [
+                            "vevent",
+                            [
+                                [
+                                    "uid",
+                                    [],
+                                    "text",
+                                    "evt-jcal-1@example.test"
+                                ],
+                                [
+                                    "dtstamp",
+                                    [],
+                                    "date-time",
+                                    "2026-01-15T09:00:00Z"
+                                ],
+                                [
+                                    "dtstart",
+                                    {
+                                        "tzid": "Europe/Brussels"
+                                    },
+                                    "date-time",
+                                    "2026-01-20T10:00:00"
+                                ],
+                                [
+                                    "dtend",
+                                    {
+                                        "tzid": "Europe/Brussels"
+                                    },
+                                    "date-time",
+                                    "2026-01-20T11:30:00"
+                                ],
+                                [
+                                    "summary",
+                                    [],
+                                    "text",
+                                    "Team Sync"
+                                ],
+                                [
+                                    "categories",
+                                    [],
+                                    "text",
+                                    "work",
+                                    "planning"
+                                ],
+                                [
+                                    "geo",
+                                    [],
+                                    "float",
+                                    [
+                                        50.8503,
+                                        4.3517
+                                    ]
+                                ],
+                                [
+                                    "priority",
+                                    [],
+                                    "integer",
+                                    1
+                                ],
+                                [
+                                    "default-alarm",
+                                    [],
+                                    "boolean",
+                                    false
+                                ],
+                                [
+                                    "rrule",
+                                    [],
+                                    "recur",
+                                    {
+                                        "freq": "WEEKLY",
+                                        "count": 5,
+                                        "byday": [
+                                            "TU",
+                                            "TH"
+                                        ],
+                                        "until": "2026-03-01T00:00:00Z"
+                                    }
+                                ],
+                                [
+                                    "request-status",
+                                    [],
+                                    "text",
+                                    [
+                                        "2.0",
+                                        "Success"
+                                    ]
+                                ],
+                                [
+                                    "freebusy",
+                                    {
+                                        "fbtype": "BUSY-TENTATIVE"
+                                    },
+                                    "period",
+                                    [
+                                        "2026-01-20T12:00:00Z",
+                                        "2026-01-20T13:00:00Z"
+                                    ],
+                                    [
+                                        "2026-01-20T14:00:00Z",
+                                        "PT1H"
+                                    ]
+                                ],
+                                [
+                                    "attach",
+                                    {
+                                        "encoding": "BASE64"
+                                    },
+                                    "binary",
+                                    "SGVsbG8="
+                                ]
+                            ],
+                            []
+                        ]
+                    ]
+                ]
+            }
+        },
+        "jcal-write-allday-and-floating": {
+            "ability": "writer.write_json",
+            "expected": {
+                "json": [
+                    "vcalendar",
+                    [
+                        [
+                            "version",
+                            [],
+                            "text",
+                            "2.0"
+                        ],
+                        [
+                            "prodid",
+                            [],
+                            "text",
+                            "-//Example//Test//EN"
+                        ]
+                    ],
+                    [
+                        [
+                            "vevent",
+                            [
+                                [
+                                    "uid",
+                                    [],
+                                    "text",
+                                    "evt-jcal-2@example.test"
+                                ],
+                                [
+                                    "dtstart",
+                                    [],
+                                    "date",
+                                    "2026-05-01"
+                                ],
+                                [
+                                    "dtend",
+                                    [],
+                                    "date",
+                                    "2026-05-02"
+                                ],
+                                [
+                                    "created",
+                                    [],
+                                    "date-time",
+                                    "2026-01-01T08:00:00"
+                                ]
+                            ],
+                            []
+                        ]
+                    ]
+                ]
+            }
+        },
+        "jcard-write-vcard40-groups": {
+            "ability": "writer.write_json",
+            "expected": {
+                "json": [
+                    "vcard",
+                    [
+                        [
+                            "version",
+                            [],
+                            "text",
+                            "4.0"
+                        ],
+                        [
+                            "uid",
+                            [],
+                            "text",
+                            "urn:uuid:11111111-2222-4333-8444-555555555555"
+                        ],
+                        [
+                            "fn",
+                            [],
+                            "text",
+                            "Jane Van Placeholder"
+                        ],
+                        [
+                            "n",
+                            [],
+                            "text",
+                            [
+                                "Van Placeholder",
+                                "Jane",
+                                "Q.",
+                                "Dr.",
+                                "Jr."
+                            ]
+                        ],
+                        [
+                            "adr",
+                            {
+                                "type": "WORK"
+                            },
+                            "text",
+                            [
+                                "",
+                                "",
+                                "100 Example Ave",
+                                "Exampleville",
+                                "EX",
+                                "00001",
+                                "Exampleland"
+                            ]
+                        ],
+                        [
+                            "email",
+                            {
+                                "type": "WORK",
+                                "pref": "1",
+                                "group": "ITEM1"
+                            },
+                            "text",
+                            "jane@example.com"
+                        ],
+                        [
+                            "tel",
+                            {
+                                "type": [
+                                    "VOICE",
+                                    "CELL"
+                                ]
+                            },
+                            "text",
+                            "+1-555-0100"
+                        ],
+                        [
+                            "bday",
+                            [],
+                            "date-and-or-time",
+                            "--04-07"
+                        ],
+                        [
+                            "rev",
+                            [],
+                            "timestamp",
+                            "2026-01-15T09:00:00Z"
+                        ],
+                        [
+                            "categories",
+                            [],
+                            "text",
+                            "colleagues",
+                            "engineering"
+                        ]
+                    ]
+                ]
+            }
+        },
+        "jcal-read-and-roundtrip": {
+            "ability": "reader.read_json",
+            "expected": {
+                "document_type": 3,
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-rt@example.test\r\nDTSTART;VALUE=DATE:20260615\r\nSUMMARY;LANGUAGE=en:Summer Kickoff\r\nRRULE:FREQ=MONTHLY;COUNT=3;UNTIL=20260915T000000Z\r\nFREEBUSY:20260615T090000Z/20260615T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+                "json": [
+                    "vcalendar",
+                    [
+                        [
+                            "version",
+                            [],
+                            "text",
+                            "2.0"
+                        ],
+                        [
+                            "prodid",
+                            [],
+                            "text",
+                            "-//Example//Test//EN"
+                        ]
+                    ],
+                    [
+                        [
+                            "vevent",
+                            [
+                                [
+                                    "uid",
+                                    [],
+                                    "text",
+                                    "evt-rt@example.test"
+                                ],
+                                [
+                                    "dtstart",
+                                    [],
+                                    "date",
+                                    "2026-06-15"
+                                ],
+                                [
+                                    "summary",
+                                    {
+                                        "language": "en"
+                                    },
+                                    "text",
+                                    "Summer Kickoff"
+                                ],
+                                [
+                                    "rrule",
+                                    [],
+                                    "recur",
+                                    {
+                                        "freq": "MONTHLY",
+                                        "count": 3,
+                                        "until": "2026-09-15T00:00:00Z"
+                                    }
+                                ],
+                                [
+                                    "freebusy",
+                                    [],
+                                    "period",
+                                    [
+                                        "2026-06-15T09:00:00Z",
+                                        "2026-06-15T10:00:00Z"
+                                    ]
+                                ]
+                            ],
+                            []
+                        ]
+                    ]
+                ]
+            }
+        },
+        "jcard-read-and-roundtrip": {
+            "ability": "reader.read_json",
+            "expected": {
+                "document_type": 6,
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Alex Example\r\nN:Example;Alex;;;\r\nitem1.EMAIL;TYPE=work,internet:alex@example.test\r\nBDAY;VALUE=TEXT:circa 1990\r\nEND:VCARD\r\n",
+                "json": [
+                    "vcard",
+                    [
+                        [
+                            "version",
+                            [],
+                            "text",
+                            "4.0"
+                        ],
+                        [
+                            "fn",
+                            [],
+                            "text",
+                            "Alex Example"
+                        ],
+                        [
+                            "n",
+                            [],
+                            "text",
+                            [
+                                "Example",
+                                "Alex",
+                                "",
+                                "",
+                                ""
+                            ]
+                        ],
+                        [
+                            "email",
+                            {
+                                "type": [
+                                    "work",
+                                    "internet"
+                                ],
+                                "group": "item1"
+                            },
+                            "text",
+                            "alex@example.test"
+                        ],
+                        [
+                            "bday",
+                            [],
+                            "text",
+                            "circa 1990"
+                        ]
+                    ]
+                ]
+            }
+        },
+        "jcal-read-error-invalid-root": {
+            "ability": "reader.read_json",
+            "expected": {
+                "error": true,
+                "exception": "ParseException"
+            }
+        },
+        "jcal-read-error-empty": {
+            "ability": "reader.read_json",
+            "expected": {
+                "error": true,
+                "exception": "EofException"
+            }
+        }
+    }
+}

@@ -1,0 +1,47 @@
+{
+  "group": "jcal_jcard",
+  "cases": [
+    {
+      "id": "jcal-write-event-full",
+      "ability": "writer.write_json",
+      "op": "mimedir_to_json",
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VEVENT\r\nUID:evt-jcal-1@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART;TZID=Europe/Brussels:20260120T100000\r\nDTEND;TZID=Europe/Brussels:20260120T113000\r\nSUMMARY:Team Sync\r\nCATEGORIES:work,planning\r\nGEO:50.8503;4.3517\r\nPRIORITY:1\r\nDEFAULT-ALARM:FALSE\r\nRRULE:FREQ=WEEKLY;COUNT=5;BYDAY=TU,TH;UNTIL=20260301T000000Z\r\nREQUEST-STATUS:2.0;Success\r\nFREEBUSY;FBTYPE=BUSY-TENTATIVE:20260120T120000Z/20260120T130000Z,20260120T140000Z/PT1H\r\nATTACH;VALUE=BINARY;ENCODING=BASE64:SGVsbG8=\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "jcal-write-allday-and-floating",
+      "ability": "writer.write_json",
+      "op": "mimedir_to_json",
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-jcal-2@example.test\r\nDTSTART;VALUE=DATE:20260501\r\nDTEND;VALUE=DATE:20260502\r\nCREATED:20260101T080000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "jcard-write-vcard40-groups",
+      "ability": "writer.write_json",
+      "op": "mimedir_to_json",
+      "input": "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nFN:Jane Van Placeholder\r\nN:Van Placeholder;Jane;Q.;Dr.;Jr.\r\nADR;TYPE=WORK:;;100 Example Ave;Exampleville;EX;00001;Exampleland\r\nITEM1.EMAIL;TYPE=WORK;PREF=1:jane@example.com\r\nTEL;TYPE=VOICE,CELL:+1-555-0100\r\nBDAY:--0407\r\nREV:20260115T090000Z\r\nCATEGORIES:colleagues,engineering\r\nEND:VCARD\r\n"
+    },
+    {
+      "id": "jcal-read-and-roundtrip",
+      "ability": "reader.read_json",
+      "op": "json_to_mimedir",
+      "input": "[\"vcalendar\",[[\"version\",{},\"text\",\"2.0\"],[\"prodid\",{},\"text\",\"-//Example//Test//EN\"]],[[\"vevent\",[[\"uid\",{},\"text\",\"evt-rt@example.test\"],[\"dtstart\",{},\"date\",\"2026-06-15\"],[\"summary\",{\"language\":\"en\"},\"text\",\"Summer Kickoff\"],[\"rrule\",{},\"recur\",{\"freq\":\"MONTHLY\",\"count\":3,\"until\":\"2026-09-15T00:00:00Z\"}],[\"freebusy\",{},\"period\",[\"2026-06-15T09:00:00Z\",\"2026-06-15T10:00:00Z\"]]],[]]]]"
+    },
+    {
+      "id": "jcard-read-and-roundtrip",
+      "ability": "reader.read_json",
+      "op": "json_to_mimedir",
+      "input": "[\"vcard\",[[\"version\",{},\"text\",\"4.0\"],[\"fn\",{},\"text\",\"Alex Example\"],[\"n\",{},\"text\",[\"Example\",\"Alex\",\"\",\"\",\"\"]],[\"email\",{\"group\":\"item1\",\"type\":[\"work\",\"internet\"]},\"text\",\"alex@example.test\"],[\"bday\",{},\"text\",\"circa 1990\"]]]"
+    },
+    {
+      "id": "jcal-read-error-invalid-root",
+      "ability": "reader.read_json",
+      "op": "json_read_error",
+      "input": "[\"unknown\",[],[]]"
+    },
+    {
+      "id": "jcal-read-error-empty",
+      "ability": "reader.read_json",
+      "op": "json_read_error",
+      "input": ""
+    }
+  ]
+}

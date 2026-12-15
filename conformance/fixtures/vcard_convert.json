@@ -1,0 +1,83 @@
+{
+    "provenance": {
+        "php": "8.5",
+        "packages": {
+            "sabre/uri": "3.1.0",
+            "sabre/vobject": "5.0.0",
+            "sabre/xml": "4.1.0"
+        },
+        "generator": "conformance/php/generate.php"
+    },
+    "group": "vcard_convert",
+    "cases": {
+        "vcard-convert-30-to-40-full": {
+            "ability": "vcard.convert",
+            "expected": {
+                "document_type": 6,
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nFN:Jane Van Placeholder\r\nN:Van Placeholder;Jane;;;\r\nEMAIL;TYPE=WORK;PREF=1:jane@example.com\r\nTEL;TYPE=CELL:+1-555-0100\r\nPHOTO;VALUE=URI:data:image/jpeg;base64\\,SGVsbG8=\r\nBDAY:--04-07\r\nKIND:ORG\r\nMEMBER:urn:uuid:22222222-2222-4333-8444-555555555555\r\nANNIVERSARY;VALUE=UNKNOWN:2015-06-20\r\nEND:VCARD\r\n"
+            }
+        },
+        "vcard-convert-40-to-30-full": {
+            "ability": "vcard.convert",
+            "expected": {
+                "document_type": 5,
+                "serialized": "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nFN:Jane Van Placeholder\r\nN:Van Placeholder;Jane;;;\r\nEMAIL;TYPE=WORK,PREF:jane@example.com\r\nEMAIL;TYPE=HOME:jane@example.test\r\nPHOTO;ENCODING=b;TYPE=PNG:SGVsbG8=\r\nBDAY;X-APPLE-OMIT-YEAR=1604:1604-04-07\r\nITEM1.X-ABDATE;VALUE=DATE-AND-OR-TIME:2015-06-20\r\nITEM1.X-ABLABEL:_$!<Anniversary>!$_\r\nX-ANNIVERSARY;VALUE=DATE-AND-OR-TIME:2015-06-20\r\nX-ADDRESSBOOKSERVER-KIND:GROUP\r\nX-ADDRESSBOOKSERVER-MEMBER:urn:uuid:22222222-2222-4333-8444-555555555555\r\nEND:VCARD\r\n"
+            }
+        },
+        "vcard-convert-40-to-30-kind-org-and-individual": {
+            "ability": "vcard.convert",
+            "expected": {
+                "document_type": 5,
+                "serialized": "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nFN:Example Org\r\nX-ABSHOWAS:COMPANY\r\nEND:VCARD\r\n"
+            }
+        },
+        "vcard-convert-21-to-40": {
+            "ability": "vcard.convert",
+            "expected": {
+                "document_type": 6,
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nN:Example;Alex;;;\r\nFN:Alex Example\r\nTEL;TYPE=WORK,VOICE;PREF=1:+1-555-0101\r\nEND:VCARD\r\n"
+            }
+        },
+        "vcard-convert-21-to-30": {
+            "ability": "vcard.convert",
+            "expected": {
+                "document_type": 5,
+                "serialized": "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nN:Example;Alex;;;\r\nFN:Alex Example\r\nTEL;TYPE=WORK,PREF:+1-555-0101\r\nEND:VCARD\r\n"
+            }
+        },
+        "vcard-convert-same-version-noop": {
+            "ability": "vcard.convert",
+            "expected": {
+                "document_type": 6,
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Sam Test\r\nEND:VCARD\r\n"
+            }
+        },
+        "vcard-convert-error-target-21": {
+            "ability": "vcard.convert",
+            "expected": {
+                "error": true,
+                "exception": "InvalidArgumentException"
+            }
+        },
+        "vcard-lookup-preferred-and-types": {
+            "ability": "vcard.lookup",
+            "expected": {
+                "preferred": {
+                    "EMAIL": "work@example.com",
+                    "TEL": "+1-555-0101",
+                    "URL": null
+                },
+                "by_type": {
+                    "EMAIL:HOME": "home@example.test",
+                    "TEL:CELL": "+1-555-0101",
+                    "TEL:FAX": null
+                },
+                "by_types": {
+                    "TEL:CELL,HOME": "+1-555-0101",
+                    "TEL:HOME": null,
+                    "TEL:WORK,VOICE": "+1-555-0102"
+                }
+            }
+        }
+    }
+}

@@ -5,14 +5,14 @@ schema = 1
 [upstream]
 package = "sabre/vobject"
 version = "5.0.0"
-commit = "2533eb0d67b2030e4f2bdacac972beb556d50e0d"     # the full commit SHA of that release
+commit = "2533eb0d67b2030e4f2bdacac972beb556d50e0d"
 license = "BSD-3-Clause"
 url = "https://github.com/sabre-io/vobject"
 
 [environment]
 # The normative PHP environment, pinned by digest. Fixtures generated elsewhere are not committed.
-image = "dunglas/frankenphp:1.13.1-php8.4-bookworm@sha256:433c1d21d37e256069cd65fbb475cc0d2f75240e49a20584712bbe155b033814"
-php = "8.4"
+image = "dunglas/frankenphp:1.13.1-php8.5-bookworm@sha256:0e36938ef0ec00d872c1cbadecf3fdcea15e445b9d86e0f2fc8ab07ed17686de"
+php = "8.5"
 
 [environment.packages]
 "sabre/vobject" = "5.0.0"
@@ -23,19 +23,251 @@ command = "conformance/generate.sh"
 outputs = ["conformance/fixtures"]
 
 [fixtures]
-count = 0
+count = 100
 source = "self"
 
 [parity]
 level = "partial"
 verified = 2026-12-15
 
-# One row per upstream ability, all `planned` at first. Mark at least one row core = true.
-# A covered ability names specific tests or cases, for example:
-# tests = ["tests/limit.rs::multibyte_ellipsis", "conformance/cases/str.json#limit-multibyte"]
-# See the php-parity skill.
+# ---------------------------------------------------------------------------
+# MimeDir parser and serializer
+# ---------------------------------------------------------------------------
+
 [[ability]]
-id = "example"
-upstream = "Replace with the first ability of sabre/vobject"
+id = "reader.read"
+upstream = "Reader::read and Parser\\MimeDir::parse (iCalendar 2.0, vCard 2.1/3.0/4.0, unfolding, charsets, quoted-printable, options)"
 status = "planned"
 core = true
+
+[[ability]]
+id = "writer.write"
+upstream = "Writer::write, Component::serialize, Property::serialize, Parameter::serialize (75-octet UTF-8 folding, canonical ordering, escaping)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "mimedir.unescape_value"
+upstream = "Parser\\MimeDir::unescapeValue"
+status = "planned"
+core = true
+
+# ---------------------------------------------------------------------------
+# Document, Component, Property, and Parameter model
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "document.create"
+upstream = "Document::create, createComponent, createProperty, getDocumentType, property and value maps"
+status = "planned"
+core = true
+
+[[ability]]
+id = "component.tree"
+upstream = "Component::add, remove, children, getComponents, select (case-insensitive and group-aware)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "property.values"
+upstream = "Property value types (Text, FlatText, Binary, Boolean, FloatValue, IntegerValue, Time, Uri, UtcOffset, Unknown, ICalendar\\*, VCard\\*)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "parameter.ops"
+upstream = "Parameter::guessParameterNameByValue, getValue, getParts, setValue, setParts, addValue, has, RFC 6868 escaping"
+status = "planned"
+core = true
+
+# ---------------------------------------------------------------------------
+# jCal and jCard (JSON)
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "reader.read_json"
+upstream = "Reader::readJson and Parser\\Json::parse (jCal and jCard)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "writer.write_json"
+upstream = "Writer::writeJson and Node::jsonSerialize (jCal and jCard)"
+status = "planned"
+core = true
+
+# ---------------------------------------------------------------------------
+# xCal and xCard (XML)
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "reader.read_xml"
+upstream = "Reader::readXML and Parser\\XML::parse (xCal and xCard)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "writer.write_xml"
+upstream = "Writer::writeXml and Node::xmlSerialize (xCal and xCard)"
+status = "planned"
+core = true
+
+# ---------------------------------------------------------------------------
+# Validation and repair
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "validate.icalendar"
+upstream = "VCalendar::validate and iCalendar component/property validation rules, REPAIR, and PROFILE_CALDAV"
+status = "planned"
+core = true
+
+[[ability]]
+id = "validate.vcard"
+upstream = "VCard::validate and vCard property validation rules, REPAIR, and PROFILE_CARDDAV"
+status = "planned"
+core = true
+
+# ---------------------------------------------------------------------------
+# vCard conversion and lookup helpers
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "vcard.convert"
+upstream = "VCard::convert and VCardConverter::convert (vCard 2.1/3.0/4.0 conversion)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "vcard.lookup"
+upstream = "VCard::preferred, getByType, getByTypes"
+status = "planned"
+core = true
+
+# ---------------------------------------------------------------------------
+# Date/time and timezone resolution
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "datetime.parse"
+upstream = "DateTimeParser::parseDateTime, parseDate, parseDuration, parseDurationAsString, parse, parseVCardDateTime, parseVCardTime, parseVCardDateAndOrTime"
+status = "planned"
+core = true
+
+[[ability]]
+id = "timezone.resolve"
+upstream = "TimeZoneUtil::getTimeZone, VTimeZone::getTimeZone, Windows/Exchange/Lotus/PHP maps, X-LIC-LOCATION, X-MICROSOFT-CDO-TZID"
+status = "planned"
+core = true
+
+# ---------------------------------------------------------------------------
+# Recurrence expansion and calendar queries
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "recur.rrule_iterator"
+upstream = "Recur\\RRuleIterator (FREQ, INTERVAL, COUNT, UNTIL, BYDAY, BYHOUR, BYMONTH, BYMONTHDAY, BYYEARDAY, BYWEEKNO, BYSETPOS, WKST, fastForward, isInfinite)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "recur.rdate_iterator"
+upstream = "Recur\\RDateIterator (RDATE iteration, fastForward, isInfinite)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "recur.event_iterator"
+upstream = "Recur\\EventIterator (master + RRULE/RDATE + EXDATE + RECURRENCE-ID overrides, maxRecurrences, NoInstancesException)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "vcalendar.expand"
+upstream = "VCalendar::expand (UTC-normalized recurrence expansion within a time range)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "vcalendar.query"
+upstream = "VCalendar::getBaseComponents, getBaseComponent, getByUID; isInTimeRange (VEvent, VTodo, VJournal, VAlarm, VAvailability); VAlarm::getEffectiveTriggerTime; VFreeBusy::isFree; getEffectiveStartEnd"
+status = "planned"
+core = true
+
+# ---------------------------------------------------------------------------
+# Free-busy, birthday calendar, splitters, utilities, and iTIP broker
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "freebusy.generate"
+upstream = "FreeBusyData and FreeBusyGenerator (VEVENT, VFREEBUSY, VAVAILABILITY, AVAILABLE)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "birthday.generate"
+upstream = "BirthdayCalendarGenerator (vCard BDAY to VCALENDAR)"
+status = "planned"
+core = false
+
+[[ability]]
+id = "splitter.icalendar"
+upstream = "Splitter\\ICalendar (split multi-UID VCALENDAR preserving VTIMEZONE)"
+status = "planned"
+core = false
+
+[[ability]]
+id = "splitter.vcard"
+upstream = "Splitter\\VCard (split multi-VCARD stream)"
+status = "planned"
+core = false
+
+[[ability]]
+id = "util.string_uuid"
+upstream = "StringUtil::isUTF8, convertToUTF8; UUIDUtil::getUUID, validateUUID"
+status = "planned"
+core = false
+
+[[ability]]
+id = "itip.process_message"
+upstream = "ITip\\Broker::processMessage (REQUEST, CANCEL, REPLY) and ITip\\Message::getScheduleStatus"
+status = "planned"
+core = false
+
+[[ability]]
+id = "itip.parse_event"
+upstream = "ITip\\Broker::parseEvent (organizer REQUEST/CANCEL, attendee REPLY, significant change detection, SCHEDULE-AGENT/FORCE-SEND)"
+status = "planned"
+core = false
+
+# ---------------------------------------------------------------------------
+# Deliberate divergences (PHP/CLI-only surfaces)
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "cli.vobject"
+upstream = "Sabre\\VObject\\Cli (bin/vobject CLI tool)"
+status = "diverged"
+core = false
+reason = "This package ships Rust library crates (laravel-rust-vobject-core and laravel-rust-vobject) rather than a CLI executable; all underlying validate, repair, convert, and format operations are exposed through the library API."
+
+[[ability]]
+id = "testing.phpunit_assertions"
+upstream = "Sabre\\VObject\\PHPUnitAssertions::assertVObjectEqualsVObject"
+status = "diverged"
+core = false
+reason = "PHPUnit-specific test trait; Rust tests compare serialized output or Document values directly using standard assertions."
+
+[[ability]]
+id = "node.php_magic_access"
+upstream = "Component::__get/__set/__isset/__unset, Property::offset*, ElementList, Node::destroy"
+status = "diverged"
+core = false
+reason = "PHP magic properties, ArrayAccess, and manual cycle-breaking (destroy) are replaced by explicit typed Rust methods (get, set, select, remove, param, set_param) with value ownership and no reference cycles."
+
+[[ability]]
+id = "settings.global_state"
+upstream = "Settings static globals ($minDate, $maxDate, $maxRecurrences) and TimeZoneUtil static global registration"
+status = "diverged"
+core = false
+reason = "Global mutable static state is replaced by explicit per-call Limits and resolver configuration structs so concurrent callers remain isolated and safe by default."

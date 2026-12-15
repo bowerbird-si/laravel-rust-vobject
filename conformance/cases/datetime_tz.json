@@ -1,0 +1,128 @@
+{
+  "group": "datetime_tz",
+  "cases": [
+    {
+      "id": "dt-parse-ical-datetime-utc",
+      "ability": "datetime.parse",
+      "op": "dt_parse_datetime",
+      "input": "20260120T143045Z",
+      "tz": null
+    },
+    {
+      "id": "dt-parse-ical-datetime-tz",
+      "ability": "datetime.parse",
+      "op": "dt_parse_datetime",
+      "input": "20260715T143000",
+      "tz": "Europe/Brussels"
+    },
+    {
+      "id": "dt-parse-ical-date",
+      "ability": "datetime.parse",
+      "op": "dt_parse_date",
+      "input": "20260120",
+      "tz": "America/New_York"
+    },
+    {
+      "id": "dt-parse-ical-duration-positive",
+      "ability": "datetime.parse",
+      "op": "dt_parse_duration",
+      "input": "P2W3DT4H5M6S"
+    },
+    {
+      "id": "dt-parse-ical-duration-negative",
+      "ability": "datetime.parse",
+      "op": "dt_parse_duration",
+      "input": "-PT15M"
+    },
+    {
+      "id": "dt-parse-ical-duration-zero",
+      "ability": "datetime.parse",
+      "op": "dt_parse_duration",
+      "input": "PT0S"
+    },
+    {
+      "id": "dt-parse-ical-invalid",
+      "ability": "datetime.parse",
+      "op": "dt_parse_error",
+      "method": "parseDateTime",
+      "input": "2026-01-20T14:30:00Z"
+    },
+    {
+      "id": "dt-parse-vcard-datetime-variants",
+      "ability": "datetime.parse",
+      "op": "dt_parse_vcard_datetime",
+      "inputs": [
+        "20260120T143045Z",
+        "2026-01-20T14:30:45+02:00",
+        "--0407",
+        "--04-07",
+        "---07",
+        "202604",
+        "2026-04",
+        "2026",
+        "T143045-0500",
+        "T-3045",
+        "T--45"
+      ]
+    },
+    {
+      "id": "dt-parse-vcard-time-variants",
+      "ability": "datetime.parse",
+      "op": "dt_parse_vcard_time",
+      "inputs": [
+        "133901",
+        "13:39:01Z",
+        "1339+0200",
+        "-3901",
+        "--01-05:00"
+      ]
+    },
+    {
+      "id": "dt-parse-vcard-date-and-or-time",
+      "ability": "datetime.parse",
+      "op": "dt_parse_vcard_date_and_or_time",
+      "inputs": [
+        "20260128",
+        "2026-01",
+        "--01",
+        "--0128",
+        "---28",
+        "13",
+        "135301Z",
+        "-5301+0200",
+        "20260128T135301Z",
+        "--0128T13",
+        "---28T1353+0100"
+      ]
+    },
+    {
+      "id": "tz-resolve-known-maps",
+      "ability": "timezone.resolve",
+      "op": "tz_resolve",
+      "cases": [
+        {"tzid": "Europe/Brussels", "fail": true},
+        {"tzid": "UTC", "fail": true},
+        {"tzid": "Eastern Standard Time", "fail": true},
+        {"tzid": "W. Europe Standard Time", "fail": true},
+        {"tzid": "(UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna", "fail": true},
+        {"tzid": "GMT+0200", "fail": true},
+        {"tzid": "Iceland", "fail": true},
+        {"tzid": "EST5EDT", "fail": true},
+        {"tzid": "Eastern", "fail": true}
+      ]
+    },
+    {
+      "id": "tz-resolve-vtimezone-guessers",
+      "ability": "timezone.resolve",
+      "op": "tz_resolve_vcal",
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VTIMEZONE\r\nTZID:CustomLicZone\r\nX-LIC-LOCATION:SystemV/EST5EDT\r\nEND:VTIMEZONE\r\nBEGIN:VTIMEZONE\r\nTZID:CustomMsSarajevo\r\nX-MICROSOFT-CDO-TZID:2\r\nEND:VTIMEZONE\r\nBEGIN:VTIMEZONE\r\nTZID:CustomMsLisbon\r\nX-MICROSOFT-CDO-TZID:2\r\nEND:VTIMEZONE\r\nBEGIN:VTIMEZONE\r\nTZID:CustomMsNy\r\nX-MICROSOFT-CDO-TZID:10\r\nEND:VTIMEZONE\r\nEND:VCALENDAR\r\n",
+      "tzids": ["CustomLicZone", "CustomMsSarajevo", "CustomMsLisbon", "CustomMsNy"]
+    },
+    {
+      "id": "tz-resolve-unknown-fail",
+      "ability": "timezone.resolve",
+      "op": "tz_resolve_error",
+      "tzid": "Mars/Olympus_Mons"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "group": "xcal_xcard",
+  "cases": [
+    {
+      "id": "xcal-write-event-full",
+      "ability": "writer.write_xml",
+      "op": "mimedir_to_xml",
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-xcal-1@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY;LANGUAGE=en:Architecture Review\r\nGEO:50.8503;4.3517\r\nREQUEST-STATUS:2.0;Success;Extra\r\nRRULE:FREQ=DAILY;COUNT=3\r\nFREEBUSY:20260120T120000Z/PT1H\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "xcard-write-vcard40-structured",
+      "ability": "writer.write_xml",
+      "op": "mimedir_to_xml",
+      "input": "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Jane Van Placeholder\r\nN:Van Placeholder;Jane;;Dr.;\r\nADR;TYPE=WORK:;;100 Example Ave;Exampleville;EX;00001;Exampleland\r\nGENDER:F;Female\r\nCLIENTPIDMAP:1;urn:uuid:11111111-2222-4333-8444-555555555555\r\nBDAY:19900407\r\nITEM1.EMAIL;TYPE=WORK:jane@example.com\r\nEND:VCARD\r\n"
+    },
+    {
+      "id": "xcal-read-and-roundtrip",
+      "ability": "reader.read_xml",
+      "op": "xml_to_mimedir",
+      "input": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<icalendar xmlns=\"urn:ietf:params:xml:ns:icalendar-2.0\">\n <vcalendar>\n  <properties>\n   <version><text>2.0</text></version>\n   <prodid><text>-//Example//Test//EN</text></prodid>\n  </properties>\n  <components>\n   <vevent>\n    <properties>\n     <uid><text>evt-xml-rt@example.test</text></uid>\n     <dtstart><date>2026-07-01</date></dtstart>\n     <summary><parameters><language><text>en</text></language></parameters><text>XML Event</text></summary>\n     <geo><latitude>50.85</latitude><longitude>4.35</longitude></geo>\n     <request-status><code>2.0</code><description>Success</description></request-status>\n     <rrule><recur><freq>WEEKLY</freq><count>4</count></recur></rrule>\n     <rdate><period><start>2026-07-02T09:00:00Z</start><duration>PT1H</duration></period></rdate>\n    </properties>\n   </vevent>\n  </components>\n </vcalendar>\n</icalendar>"
+    },
+    {
+      "id": "xcard-read-group-and-foreign-xml",
+      "ability": "reader.read_xml",
+      "op": "xml_to_mimedir",
+      "input": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<vcards xmlns=\"urn:ietf:params:xml:ns:vcard-4.0\">\n <vcard>\n  <fn><text>Alex Example</text></fn>\n  <group name=\"item1\">\n   <email><parameters><type><text>work</text></type></parameters><text>alex@example.test</text></email>\n  </group>\n  <custom xmlns=\"https://example.test/ns\" attr=\"val\">payload</custom>\n </vcard>\n</vcards>"
+    },
+    {
+      "id": "xcal-read-error-unsupported-ns",
+      "ability": "reader.read_xml",
+      "op": "xml_read_error",
+      "input": "<?xml version=\"1.0\"?><root xmlns=\"https://example.test/unknown\"/>"
+    },
+    {
+      "id": "xcal-read-error-malformed",
+      "ability": "reader.read_xml",
+      "op": "xml_read_error",
+      "input": "<icalendar><unclosed>"
+    }
+  ]
+}

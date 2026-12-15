@@ -1,0 +1,358 @@
+{
+    "provenance": {
+        "php": "8.5",
+        "packages": {
+            "sabre/uri": "3.1.0",
+            "sabre/vobject": "5.0.0",
+            "sabre/xml": "4.1.0"
+        },
+        "generator": "conformance/php/generate.php"
+    },
+    "group": "datetime_tz",
+    "cases": {
+        "dt-parse-ical-datetime-utc": {
+            "ability": "datetime.parse",
+            "expected": {
+                "formatted": "2026-01-20T14:30:45+00:00[UTC]",
+                "timestamp": 1768919445
+            }
+        },
+        "dt-parse-ical-datetime-tz": {
+            "ability": "datetime.parse",
+            "expected": {
+                "formatted": "2026-07-15T14:30:00+02:00[Europe/Brussels]",
+                "timestamp": 1784118600
+            }
+        },
+        "dt-parse-ical-date": {
+            "ability": "datetime.parse",
+            "expected": {
+                "formatted": "2026-01-20T00:00:00-05:00[America/New_York]",
+                "timestamp": 1768885200
+            }
+        },
+        "dt-parse-ical-duration-positive": {
+            "ability": "datetime.parse",
+            "expected": {
+                "days": 17,
+                "hours": 4,
+                "minutes": 5,
+                "seconds": 6,
+                "invert": false,
+                "as_string": "+2 weeks 3 days 4 hours 5 minutes 6 seconds"
+            }
+        },
+        "dt-parse-ical-duration-negative": {
+            "ability": "datetime.parse",
+            "expected": {
+                "days": 0,
+                "hours": 0,
+                "minutes": 15,
+                "seconds": 0,
+                "invert": true,
+                "as_string": "-15 minutes"
+            }
+        },
+        "dt-parse-ical-duration-zero": {
+            "ability": "datetime.parse",
+            "expected": {
+                "days": 0,
+                "hours": 0,
+                "minutes": 0,
+                "seconds": 0,
+                "invert": false,
+                "as_string": "+0 seconds"
+            }
+        },
+        "dt-parse-ical-invalid": {
+            "ability": "datetime.parse",
+            "expected": {
+                "error": true,
+                "exception": "InvalidDataException"
+            }
+        },
+        "dt-parse-vcard-datetime-variants": {
+            "ability": "datetime.parse",
+            "expected": {
+                "parsed": {
+                    "20260120T143045Z": {
+                        "year": "2026",
+                        "month": "01",
+                        "date": "20",
+                        "hour": "14",
+                        "minute": "30",
+                        "second": "45",
+                        "timezone": "Z"
+                    },
+                    "2026-01-20T14:30:45+02:00": {
+                        "year": "2026",
+                        "month": "01",
+                        "date": "20",
+                        "hour": "14",
+                        "minute": "30",
+                        "second": "45",
+                        "timezone": "+02:00"
+                    },
+                    "--0407": {
+                        "year": null,
+                        "month": "04",
+                        "date": "07",
+                        "hour": null,
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "--04-07": {
+                        "year": null,
+                        "month": "04",
+                        "date": "07",
+                        "hour": null,
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "---07": {
+                        "year": null,
+                        "month": null,
+                        "date": "07",
+                        "hour": null,
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "202604": {
+                        "year": "2026",
+                        "month": "04",
+                        "date": null,
+                        "hour": null,
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "2026-04": {
+                        "year": "2026",
+                        "month": "04",
+                        "date": null,
+                        "hour": null,
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "2026": {
+                        "year": "2026",
+                        "month": null,
+                        "date": null,
+                        "hour": null,
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "T143045-0500": {
+                        "year": null,
+                        "month": null,
+                        "date": null,
+                        "hour": "14",
+                        "minute": "30",
+                        "second": "45",
+                        "timezone": "-0500"
+                    },
+                    "T-3045": {
+                        "year": null,
+                        "month": null,
+                        "date": null,
+                        "hour": null,
+                        "minute": "30",
+                        "second": "45",
+                        "timezone": null
+                    },
+                    "T--45": {
+                        "year": null,
+                        "month": null,
+                        "date": null,
+                        "hour": null,
+                        "minute": null,
+                        "second": "45",
+                        "timezone": null
+                    }
+                }
+            }
+        },
+        "dt-parse-vcard-time-variants": {
+            "ability": "datetime.parse",
+            "expected": {
+                "parsed": {
+                    "133901": {
+                        "hour": "13",
+                        "minute": "39",
+                        "second": "01",
+                        "timezone": null
+                    },
+                    "13:39:01Z": {
+                        "hour": "13",
+                        "minute": "39",
+                        "second": "01",
+                        "timezone": "Z"
+                    },
+                    "1339+0200": {
+                        "hour": "13",
+                        "minute": "39",
+                        "second": null,
+                        "timezone": "+0200"
+                    },
+                    "-3901": {
+                        "hour": null,
+                        "minute": "39",
+                        "second": "01",
+                        "timezone": null
+                    },
+                    "--01-05:00": {
+                        "hour": null,
+                        "minute": null,
+                        "second": "01",
+                        "timezone": "-05:00"
+                    }
+                }
+            }
+        },
+        "dt-parse-vcard-date-and-or-time": {
+            "ability": "datetime.parse",
+            "expected": {
+                "parsed": {
+                    "20260128": {
+                        "year": "2026",
+                        "month": "01",
+                        "date": "28",
+                        "hour": null,
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "2026-01": {
+                        "year": "2026",
+                        "month": "01",
+                        "date": null,
+                        "hour": null,
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "--01": {
+                        "year": null,
+                        "month": "01",
+                        "date": null,
+                        "hour": null,
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "--0128": {
+                        "year": null,
+                        "month": "01",
+                        "date": "28",
+                        "hour": null,
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "---28": {
+                        "year": null,
+                        "month": null,
+                        "date": "28",
+                        "hour": null,
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "13": {
+                        "year": null,
+                        "month": null,
+                        "date": null,
+                        "hour": "13",
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "135301Z": {
+                        "year": null,
+                        "month": null,
+                        "date": null,
+                        "hour": "13",
+                        "minute": "53",
+                        "second": "01",
+                        "timezone": "Z"
+                    },
+                    "-5301+0200": {
+                        "year": null,
+                        "month": null,
+                        "date": null,
+                        "hour": null,
+                        "minute": "53",
+                        "second": "01",
+                        "timezone": "+0200"
+                    },
+                    "20260128T135301Z": {
+                        "year": "2026",
+                        "month": "01",
+                        "date": "28",
+                        "hour": "13",
+                        "minute": "53",
+                        "second": "01",
+                        "timezone": "Z"
+                    },
+                    "--0128T13": {
+                        "year": null,
+                        "month": "01",
+                        "date": "28",
+                        "hour": "13",
+                        "minute": null,
+                        "second": null,
+                        "timezone": null
+                    },
+                    "---28T1353+0100": {
+                        "year": null,
+                        "month": null,
+                        "date": "28",
+                        "hour": "13",
+                        "minute": "53",
+                        "second": null,
+                        "timezone": "+0100"
+                    }
+                }
+            }
+        },
+        "tz-resolve-known-maps": {
+            "ability": "timezone.resolve",
+            "expected": {
+                "resolved": {
+                    "Europe/Brussels": "Europe/Brussels",
+                    "UTC": "UTC",
+                    "Eastern Standard Time": "America/New_York",
+                    "W. Europe Standard Time": "Europe/Berlin",
+                    "(UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna": "Europe/Berlin",
+                    "GMT+0200": "+02:00",
+                    "Iceland": "Atlantic/Reykjavik",
+                    "EST5EDT": "America/New_York",
+                    "Eastern": "America/New_York"
+                }
+            }
+        },
+        "tz-resolve-vtimezone-guessers": {
+            "ability": "timezone.resolve",
+            "expected": {
+                "resolved": {
+                    "CustomLicZone": "America/New_York",
+                    "CustomMsSarajevo": "Europe/Sarajevo",
+                    "CustomMsLisbon": "Europe/Lisbon",
+                    "CustomMsNy": "America/New_York"
+                }
+            }
+        },
+        "tz-resolve-unknown-fail": {
+            "ability": "timezone.resolve",
+            "expected": {
+                "error": true,
+                "exception": "InvalidArgumentException"
+            }
+        }
+    }
+}

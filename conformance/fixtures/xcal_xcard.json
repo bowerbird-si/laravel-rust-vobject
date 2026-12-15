@@ -1,0 +1,54 @@
+{
+    "provenance": {
+        "php": "8.5",
+        "packages": {
+            "sabre/uri": "3.1.0",
+            "sabre/vobject": "5.0.0",
+            "sabre/xml": "4.1.0"
+        },
+        "generator": "conformance/php/generate.php"
+    },
+    "group": "xcal_xcard",
+    "cases": {
+        "xcal-write-event-full": {
+            "ability": "writer.write_xml",
+            "expected": {
+                "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<icalendar xmlns=\"urn:ietf:params:xml:ns:icalendar-2.0\">\n <vcalendar>\n  <properties>\n   <version>\n    <text>2.0</text>\n   </version>\n   <prodid>\n    <text>-//Example//Test//EN</text>\n   </prodid>\n  </properties>\n  <components>\n   <vevent>\n    <properties>\n     <uid>\n      <text>evt-xcal-1@example.test</text>\n     </uid>\n     <dtstamp>\n      <date-time>2026-01-15T09:00:00Z</date-time>\n     </dtstamp>\n     <dtstart>\n      <date-time>2026-01-20T10:00:00Z</date-time>\n     </dtstart>\n     <dtend>\n      <date-time>2026-01-20T11:00:00Z</date-time>\n     </dtend>\n     <summary>\n      <parameters>\n       <language>\n        <text>en</text>\n       </language>\n      </parameters>\n      <text>Architecture Review</text>\n     </summary>\n     <geo>\n      <latitude>50.8503</latitude>\n      <longitude>4.3517</longitude>\n     </geo>\n     <request-status>\n      <code>2.0</code>\n      <description>Success</description>\n      <data>Extra</data>\n     </request-status>\n     <rrule>\n      <recur>\n       <freq>DAILY</freq>\n       <count>3</count>\n      </recur>\n     </rrule>\n     <freebusy>\n      <period>\n       <start>2026-01-20T12:00:00Z</start>\n       <duration>PT1H</duration>\n      </period>\n     </freebusy>\n    </properties>\n   </vevent>\n  </components>\n </vcalendar>\n</icalendar>\n"
+            }
+        },
+        "xcard-write-vcard40-structured": {
+            "ability": "writer.write_xml",
+            "expected": {
+                "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<vcards xmlns=\"urn:ietf:params:xml:ns:vcard-4.0\">\n <vcard>\n  <fn>\n   <text>Jane Van Placeholder</text>\n  </fn>\n  <n>\n   <surname>Van Placeholder</surname>\n   <given>Jane</given>\n   <additional/>\n   <prefix>Dr.</prefix>\n   <suffix/>\n  </n>\n  <adr>\n   <parameters>\n    <type>\n     <text>WORK</text>\n    </type>\n   </parameters>\n   <pobox/>\n   <ext/>\n   <street>100 Example Ave</street>\n   <locality>Exampleville</locality>\n   <region>EX</region>\n   <code>00001</code>\n   <country>Exampleland</country>\n  </adr>\n  <gender>\n   <sex>F</sex>\n   <text>Female</text>\n  </gender>\n  <clientpidmap>\n   <sourceid>1</sourceid>\n   <uri>urn:uuid:11111111-2222-4333-8444-555555555555</uri>\n  </clientpidmap>\n  <bday>\n   <date-and-or-time>19900407</date-and-or-time>\n  </bday>\n  <group name=\"item1\">\n   <email>\n    <parameters>\n     <type>\n      <text>WORK</text>\n     </type>\n    </parameters>\n    <text>jane@example.com</text>\n   </email>\n  </group>\n </vcard>\n</vcards>\n"
+            }
+        },
+        "xcal-read-and-roundtrip": {
+            "ability": "reader.read_xml",
+            "expected": {
+                "document_type": 3,
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-xml-rt@example.test\r\nDTSTART;VALUE=DATE:20260701\r\nSUMMARY;LANGUAGE=en:XML Event\r\nGEO:50.85;4.35\r\nREQUEST-STATUS:2.0;Success\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\nRDATE;VALUE=PERIOD:20260702T090000Z/PT1H\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "xcard-read-group-and-foreign-xml": {
+            "ability": "reader.read_xml",
+            "expected": {
+                "document_type": 6,
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Alex Example\r\nITEM1.EMAIL;TYPE=work:alex@example.test\r\nXML:<custom xmlns=\"https://example.test/ns\" attr=\"val\">payload</custom>\r\nEND:VCARD\r\n"
+            }
+        },
+        "xcal-read-error-unsupported-ns": {
+            "ability": "reader.read_xml",
+            "expected": {
+                "error": true,
+                "exception": "ParseException"
+            }
+        },
+        "xcal-read-error-malformed": {
+            "ability": "reader.read_xml",
+            "expected": {
+                "error": true,
+                "exception": "LibXMLException"
+            }
+        }
+    }
+}

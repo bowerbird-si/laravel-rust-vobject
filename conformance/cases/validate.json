@@ -1,0 +1,111 @@
+{
+  "group": "validate",
+  "cases": [
+    {
+      "id": "validate-ical-valid",
+      "ability": "validate.icalendar",
+      "op": "validate",
+      "options": 0,
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-ok@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T100000Z\r\nSUMMARY:Valid Event\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "validate-ical-missing-required-repair",
+      "ability": "validate.icalendar",
+      "op": "validate",
+      "options": 1,
+      "input": "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20260120T100000Z\r\nSUMMARY:No UID or DTSTAMP\r\nSUMMARY:No UID or DTSTAMP\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "validate-ical-wrong-version-and-empty",
+      "ability": "validate.icalendar",
+      "op": "validate",
+      "options": 0,
+      "input": "BEGIN:VCALENDAR\r\nVERSION:1.0\r\nPRODID:-//Example//Test//EN\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "validate-ical-caldav-violations",
+      "ability": "validate.icalendar",
+      "op": "validate",
+      "options": 4,
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T100000Z\r\nEND:VEVENT\r\nBEGIN:VTODO\r\nUID:uid-2@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T100000Z\r\nDUE:20260119T100000Z\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "validate-ical-duplicate-master-and-vavail",
+      "ability": "validate.icalendar",
+      "op": "validate",
+      "options": 0,
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:dup@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T100000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:dup@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260121T100000Z\r\nEND:VEVENT\r\nBEGIN:VAVAILABILITY\r\nUID:avail-1@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T080000Z\r\nDTEND:20260120T170000Z\r\nDURATION:PT9H\r\nEND:VAVAILABILITY\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "validate-ical-bad-datetime-and-rrule-repair",
+      "ability": "validate.icalendar",
+      "op": "validate",
+      "options": 1,
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-bad-rr@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:not-a-date\r\nRRULE:FREQ=YEARLY;BYMONTH=1,13;BYWEEKNO=0,5;BYYEARDAY=400,10;INTERVAL=\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "validate-ical-rrule-missing-freq-repair",
+      "ability": "validate.icalendar",
+      "op": "validate",
+      "options": 1,
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-nofreq@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T100000Z\r\nRRULE:COUNT=5\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "validate-vcard-valid-40",
+      "ability": "validate.vcard",
+      "op": "validate",
+      "options": 2,
+      "input": "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nFN:Jane Van Placeholder\r\nN:Van Placeholder;Jane;;;\r\nEND:VCARD\r\n"
+    },
+    {
+      "id": "validate-vcard-carddav-21-and-missing-uid",
+      "ability": "validate.vcard",
+      "op": "validate",
+      "options": 2,
+      "input": "BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Jane Van Placeholder\r\nEND:VCARD\r\n"
+    },
+    {
+      "id": "validate-vcard-repair-fn-from-n-and-pad-adr",
+      "ability": "validate.vcard",
+      "op": "validate",
+      "options": 1,
+      "input": "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Van Placeholder;Jane\r\nADR:;;100 Example Ave\r\nPHOTO;ENCODING=BASE64:SGVsbG8=\r\nEND:VCARD\r\n"
+    },
+    {
+      "id": "validate-vcard-repair-fn-from-org",
+      "ability": "validate.vcard",
+      "op": "validate",
+      "options": 1,
+      "input": "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nORG:Example Corp\r\nEND:VCARD\r\n"
+    },
+    {
+      "id": "validate-vcard-repair-fn-from-email",
+      "ability": "validate.vcard",
+      "op": "validate",
+      "options": 1,
+      "input": "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nEMAIL:alex@example.test\r\nEND:VCARD\r\n"
+    },
+    {
+      "id": "validate-vcard-bad-version-encoding-bday-propname-repair",
+      "ability": "validate.vcard",
+      "op": "validate",
+      "read_options": 1,
+      "options": 1,
+      "input": "BEGIN:VCARD\r\nVERSION:9.9\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nFN:Sam Test\r\nBDAY:not-a-bday\r\nX_BAD_PROP:ok\r\nEND:VCARD\r\n"
+    },
+    {
+      "id": "validate-vcard40-encoding-forbidden",
+      "ability": "validate.vcard",
+      "op": "validate",
+      "options": 0,
+      "input": "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nFN:Sam Test\r\nPHOTO;ENCODING=b:SGVsbG8=\r\nEND:VCARD\r\n"
+    },
+    {
+      "id": "validate-vcard-control-char-repair",
+      "ability": "validate.vcard",
+      "op": "validate",
+      "options": 1,
+      "input_hex": "424547494e3a56434152440d0a56455253494f4e3a342e300d0a5549443a75726e3a757569643a31313131313131312d323232322d343333332d383434342d3535353535353535353535350d0a464e3a53616d07546573740d0a454e443a56434152440d0a"
+    }
+  ]
+}

@@ -1,0 +1,363 @@
+{
+    "provenance": {
+        "php": "8.5",
+        "packages": {
+            "sabre/uri": "3.1.0",
+            "sabre/vobject": "5.0.0",
+            "sabre/xml": "4.1.0"
+        },
+        "generator": "conformance/php/generate.php"
+    },
+    "group": "mimedir",
+    "cases": {
+        "mimedir-ical-basic-roundtrip": {
+            "ability": "reader.read",
+            "expected": {
+                "document_type": 3,
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Calendar 1.0//EN\r\nBEGIN:VEVENT\r\nUID:evt-1@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY:Quarterly Review\r\nDESCRIPTION:Line 1\\nLine 2\\, with comma\\; and semicolon\\\\slash\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "mimedir-utf8-bom-and-folding": {
+            "ability": "reader.read",
+            "expected": {
+                "document_type": 3,
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-fold@example.test\r\nDTSTAMP:20260115T090000Z\r\nDTSTART:20260120T100000Z\r\nSUMMARY:Folded with space and taband multibyte café — 日本語テスト\r\n の長いタイトルで折り返しを確認するケース\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "mimedir-canonical-sort-order": {
+            "ability": "writer.write",
+            "expected": {
+                "document_type": 3,
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Brussels\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:evt-order@example.test\r\nDTSTART:20260120T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "mimedir-rfc6868-params": {
+            "ability": "parameter.ops",
+            "expected": {
+                "document_type": 3,
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-params@example.test\r\nDTSTART:20260120T100000Z\r\nATTENDEE;CN=\"Jane ^'Van^' Placeholder^nTeam^^1\";X-PLUS=\"a+b\";ROLE=REQ-PARTI\r\n CIPANT:mailto:jane@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+                "property_value": "mailto:jane@example.test",
+                "property_parts": [
+                    "mailto:jane@example.test"
+                ],
+                "property_value_type": "CAL-ADDRESS",
+                "parameters": {
+                    "CN": {
+                        "value": "Jane \"Van\" Placeholder\nTeam^1",
+                        "parts": [
+                            "Jane \"Van\" Placeholder\nTeam^1"
+                        ],
+                        "no_name": false
+                    },
+                    "X-PLUS": {
+                        "value": "a+b",
+                        "parts": [
+                            "a+b"
+                        ],
+                        "no_name": false
+                    },
+                    "ROLE": {
+                        "value": "REQ-PARTICIPANT",
+                        "parts": [
+                            "REQ-PARTICIPANT"
+                        ],
+                        "no_name": false
+                    }
+                }
+            }
+        },
+        "mimedir-vcard21-nameless-qp-charset": {
+            "ability": "reader.read",
+            "expected": {
+                "document_type": 4,
+                "serialized": "BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=ISO-8859-1:Café;Jane;;;\r\nFN;ENCODING=QUOTED-PRINTABLE:Jane Van=0D=0APlaceholder\r\nTEL;WORK;VOICE;PREF:+1-555-0100\r\nEND:VCARD\r\n",
+                "property_value": "+1-555-0100",
+                "property_parts": [
+                    "+1-555-0100"
+                ],
+                "property_value_type": "TEXT",
+                "parameters": {
+                    "TYPE": {
+                        "value": "WORK,VOICE,PREF",
+                        "parts": [
+                            "WORK",
+                            "VOICE",
+                            "PREF"
+                        ],
+                        "no_name": true
+                    }
+                }
+            }
+        },
+        "mimedir-vcard30-groups-and-select": {
+            "ability": "component.tree",
+            "expected": {
+                "serialized": "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Jane Van Placeholder\r\nN:Van Placeholder;Jane;;;\r\nADR:;;100 Example Ave;Exampleville;;;\r\nITEM1.EMAIL;TYPE=WORK:jane@example.com\r\nITEM2.EMAIL;TYPE=HOME:jane@example.test\r\nEMAIL:plain@example.test\r\nITEM1.X-ABLABEL:Company\r\nEND:VCARD\r\n",
+                "select": {
+                    "EMAIL": [
+                        "ITEM1.EMAIL:jane@example.com",
+                        "ITEM2.EMAIL:jane@example.test",
+                        "EMAIL:plain@example.test"
+                    ],
+                    "ITEM1.EMAIL": [
+                        "ITEM1.EMAIL:jane@example.com"
+                    ],
+                    ".EMAIL": [
+                        "EMAIL:plain@example.test"
+                    ],
+                    "ITEM1.": [
+                        "ITEM1.EMAIL:jane@example.com",
+                        "ITEM1.X-ABLABEL:Company"
+                    ],
+                    "item2.email": [
+                        "ITEM2.EMAIL:jane@example.test"
+                    ]
+                }
+            }
+        },
+        "mimedir-forgiving-prop-names": {
+            "ability": "reader.read",
+            "expected": {
+                "document_type": 5,
+                "serialized": "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Jane Van Placeholder\r\nX_CUSTOM/TAG:hello\r\nEND:VCARD\r\n"
+            }
+        },
+        "mimedir-ignore-invalid-lines": {
+            "ability": "reader.read",
+            "expected": {
+                "document_type": 3,
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-ig@example.test\r\nDTSTART:20260120T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "mimedir-eof-autoclose-root": {
+            "ability": "reader.read",
+            "expected": {
+                "document_type": 6,
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Jane Van Placeholder\r\nEND:VCARD\r\n"
+            }
+        },
+        "mimedir-error-invalid-root": {
+            "ability": "reader.read",
+            "expected": {
+                "error": true,
+                "exception": "ParseException",
+                "message": "This parser only supports VCARD and VCALENDAR files"
+            }
+        },
+        "mimedir-error-nested-same-root": {
+            "ability": "reader.read",
+            "expected": {
+                "error": true,
+                "exception": "ParseException",
+                "message": "Invalid MimeDir file. Unexpected component: \"BEGIN:VCALENDAR\" in document type VCALENDAR"
+            }
+        },
+        "mimedir-error-mismatched-end": {
+            "ability": "reader.read",
+            "expected": {
+                "error": true,
+                "exception": "ParseException",
+                "message": "Invalid MimeDir file. expected: \"END:VEVENT\" got: \"END:VTODO\""
+            }
+        },
+        "mimedir-error-nested-eof": {
+            "ability": "reader.read",
+            "expected": {
+                "error": true,
+                "exception": "EofException",
+                "message": "End of document reached prematurely"
+            }
+        },
+        "mimedir-error-invalid-line-strict": {
+            "ability": "reader.read",
+            "expected": {
+                "error": true,
+                "exception": "ParseException",
+                "message": "Invalid Mimedir file. Line starting at 3 did not follow iCalendar/vCard conventions"
+            }
+        },
+        "mimedir-unescape-semicolon": {
+            "ability": "mimedir.unescape_value",
+            "expected": {
+                "result": [
+                    "A;B",
+                    "C,D",
+                    "E\nF\\G"
+                ]
+            }
+        },
+        "mimedir-unescape-comma": {
+            "ability": "mimedir.unescape_value",
+            "expected": {
+                "result": [
+                    "work",
+                    "home,office",
+                    "line1\nline2"
+                ]
+            }
+        },
+        "mimedir-unescape-empty-delim": {
+            "ability": "mimedir.unescape_value",
+            "expected": {
+                "result": "Hello, world; line1\nline2\\end"
+            }
+        },
+        "mimedir-property-value-types": {
+            "ability": "property.values",
+            "expected": {
+                "event_props": [
+                    {
+                        "name": "UID",
+                        "value_type": "TEXT",
+                        "raw": "evt-types@example.test",
+                        "value": "evt-types@example.test"
+                    },
+                    {
+                        "name": "DTSTART",
+                        "value_type": "DATE",
+                        "raw": "20260120",
+                        "value": "20260120"
+                    },
+                    {
+                        "name": "DURATION",
+                        "value_type": "DURATION",
+                        "raw": "PT1H30M",
+                        "value": "PT1H30M"
+                    },
+                    {
+                        "name": "GEO",
+                        "value_type": "FLOAT",
+                        "raw": "50.8503;4.3517",
+                        "value": "50.8503;4.3517"
+                    },
+                    {
+                        "name": "PRIORITY",
+                        "value_type": "INTEGER",
+                        "raw": "5",
+                        "value": 5
+                    },
+                    {
+                        "name": "DEFAULT-ALARM",
+                        "value_type": "BOOLEAN",
+                        "raw": "TRUE",
+                        "value": true
+                    },
+                    {
+                        "name": "ORGANIZER",
+                        "value_type": "CAL-ADDRESS",
+                        "raw": "MAILTO:org@example.test",
+                        "value": "MAILTO:org@example.test",
+                        "normalized": "mailto:org@example.test"
+                    },
+                    {
+                        "name": "ATTACH",
+                        "value_type": "BINARY",
+                        "raw": "SGVsbG8=",
+                        "value": "<binary>",
+                        "binary_hex": "48656c6c6f"
+                    },
+                    {
+                        "name": "FREEBUSY",
+                        "value_type": "PERIOD",
+                        "raw": "20260120T090000Z/20260120T100000Z,20260120T110000Z/PT30M",
+                        "value": "20260120T090000Z/20260120T100000Z,20260120T110000Z/PT30M"
+                    },
+                    {
+                        "name": "RRULE",
+                        "value_type": "RECUR",
+                        "raw": "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE",
+                        "value": "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE",
+                        "parts": {
+                            "FREQ": "WEEKLY",
+                            "INTERVAL": "2",
+                            "BYDAY": [
+                                "MO",
+                                "WE"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "X-CUSTOM",
+                        "value_type": "UNKNOWN",
+                        "raw": "hello",
+                        "value": "hello"
+                    }
+                ],
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Brussels\r\nBEGIN:STANDARD\r\nDTSTART:19701025T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:evt-types@example.test\r\nDTSTART;VALUE=DATE:20260120\r\nDURATION:PT1H30M\r\nGEO:50.8503;4.3517\r\nPRIORITY:5\r\nDEFAULT-ALARM:TRUE\r\nORGANIZER:MAILTO:org@example.test\r\nATTACH;VALUE=BINARY;ENCODING=BASE64:SGVsbG8=\r\nFREEBUSY:20260120T090000Z/20260120T100000Z,20260120T110000Z/PT30M\r\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE\r\nX-CUSTOM:hello\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "mimedir-vcard-value-types": {
+            "ability": "document.create",
+            "expected": {
+                "document_type": 6,
+                "props": [
+                    {
+                        "name": "VERSION",
+                        "value_type": "TEXT",
+                        "raw": "4.0"
+                    },
+                    {
+                        "name": "UID",
+                        "value_type": "TEXT",
+                        "raw": "urn:uuid:11111111-2222-4333-8444-555555555555"
+                    },
+                    {
+                        "name": "FN",
+                        "value_type": "TEXT",
+                        "raw": "Jane Van Placeholder"
+                    },
+                    {
+                        "name": "BDAY",
+                        "value_type": "DATE-AND-OR-TIME",
+                        "raw": "19900407"
+                    },
+                    {
+                        "name": "ANNIVERSARY",
+                        "value_type": "DATE-AND-OR-TIME",
+                        "raw": "--0615"
+                    },
+                    {
+                        "name": "REV",
+                        "value_type": "TIMESTAMP",
+                        "raw": "20260115T090000Z"
+                    },
+                    {
+                        "name": "LANG",
+                        "value_type": "LANGUAGE-TAG",
+                        "raw": "en-US"
+                    },
+                    {
+                        "name": "PHOTO",
+                        "value_type": "URI",
+                        "raw": "data:image/png;base64\\,AAAA"
+                    },
+                    {
+                        "name": "URL",
+                        "value_type": "URI",
+                        "raw": "https://example.test/jane"
+                    }
+                ],
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nFN:Jane Van Placeholder\r\nBDAY:19900407\r\nANNIVERSARY:--0615\r\nREV:20260115T090000Z\r\nLANG:en-US\r\nPHOTO;VALUE=URI:data:image/png;base64\\,AAAA\r\nURL;VALUE=URI:https://example.test/jane\r\nEND:VCARD\r\n"
+            }
+        },
+        "mimedir-parameter-guess-names": {
+            "ability": "parameter.ops",
+            "expected": {
+                "guessed": {
+                    "WORK": "TYPE",
+                    "HOME": "TYPE",
+                    "PREF": "TYPE",
+                    "CELL": "TYPE",
+                    "QUOTED-PRINTABLE": "ENCODING",
+                    "BASE64": "ENCODING",
+                    "7-BIT": "ENCODING",
+                    "URL": "VALUE",
+                    "INLINE": "VALUE",
+                    "CONTENT-ID": "VALUE",
+                    "CID": "VALUE",
+                    "UNKNOWN_TOKEN": ""
+                }
+            }
+        }
+    }
+}

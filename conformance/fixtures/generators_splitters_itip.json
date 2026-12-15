@@ -1,0 +1,214 @@
+{
+    "provenance": {
+        "php": "8.5",
+        "packages": {
+            "sabre/uri": "3.1.0",
+            "sabre/vobject": "5.0.0",
+            "sabre/xml": "4.1.0"
+        },
+        "generator": "conformance/php/generate.php"
+    },
+    "group": "generators_splitters_itip",
+    "cases": {
+        "freebusy-data-merge-and-split": {
+            "ability": "freebusy.generate",
+            "expected": {
+                "data": [
+                    {
+                        "start": 1000,
+                        "end": 1050,
+                        "type": "BUSY-UNAVAILABLE"
+                    },
+                    {
+                        "start": 1050,
+                        "end": 1100,
+                        "type": "FREE"
+                    },
+                    {
+                        "start": 1100,
+                        "end": 1400,
+                        "type": "BUSY"
+                    },
+                    {
+                        "start": 1400,
+                        "end": 1500,
+                        "type": "FREE"
+                    },
+                    {
+                        "start": 1500,
+                        "end": 1550,
+                        "type": "BUSY-TENTATIVE"
+                    },
+                    {
+                        "start": 1550,
+                        "end": 1600,
+                        "type": "BUSY"
+                    },
+                    {
+                        "start": 1600,
+                        "end": 1700,
+                        "type": "BUSY-TENTATIVE"
+                    },
+                    {
+                        "start": 1700,
+                        "end": 2000,
+                        "type": "FREE"
+                    }
+                ]
+            }
+        },
+        "freebusy-generator-events-and-availability": {
+            "ability": "freebusy.generate",
+            "expected": {
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VFREEBUSY\r\nDTSTART:20260112T000000Z\r\nDTEND:20260113T000000Z\r\nDTSTAMP:<DYNAMIC_DTSTAMP>\r\nFREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20260112T000000Z/20260112T090000Z\r\nFREEBUSY:20260112T100000Z/20260112T110000Z\r\nFREEBUSY;FBTYPE=BUSY-TENTATIVE:20260112T120000Z/20260112T130000Z\r\nFREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20260112T170000Z/20260113T000000Z\r\nEND:VFREEBUSY\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "birthday-generator-cards": {
+            "ability": "birthday.generate",
+            "expected": {
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VEVENT\r\nUID:<DYNAMIC_UID>\r\nDTSTAMP:<DYNAMIC_DTSTAMP>\r\nSUMMARY:Jane Van Placeholder's Birthday\r\nDTSTART;VALUE=DATE:19900407\r\nRRULE:FREQ=YEARLY\r\nTRANSP:TRANSPARENT\r\nX-SABRE-BDAY;X-SABRE-VCARD-UID=card-1@example.test;X-SABRE-VCARD-FN=Jane Va\r\n n Placeholder:BDAY\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:<DYNAMIC_UID>\r\nDTSTAMP:<DYNAMIC_DTSTAMP>\r\nSUMMARY:Alex Example's Birthday\r\nDTSTART;VALUE=DATE:20000815\r\nRRULE:FREQ=YEARLY\r\nTRANSP:TRANSPARENT\r\nX-SABRE-BDAY;X-SABRE-VCARD-UID=card-2@example.test;X-SABRE-VCARD-FN=Alex Ex\r\n ample;X-SABRE-OMIT-YEAR=2000:BDAY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "splitter-icalendar-multi-uid": {
+            "ability": "splitter.icalendar",
+            "expected": {
+                "parts": [
+                    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Brussels\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:uid-a@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260110T100000Z\r\nSUMMARY:Master A\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:uid-a@example.test\r\nDTSTAMP:20260101T000000Z\r\nRECURRENCE-ID:20260112T100000Z\r\nDTSTART:20260112T110000Z\r\nSUMMARY:Override A\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+                    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Brussels\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:uid-b@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260111T100000Z\r\nSUMMARY:Event B\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+                ]
+            }
+        },
+        "splitter-vcard-multi": {
+            "ability": "splitter.vcard",
+            "expected": {
+                "parts": [
+                    "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Jane Van Placeholder\r\nEND:VCARD\r\n",
+                    "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Alex Example\r\nEND:VCARD\r\n"
+                ]
+            }
+        },
+        "util-string-utf8-and-uuid": {
+            "ability": "util.string_uuid",
+            "expected": {
+                "utf8": {
+                    "48656c6c6f": {
+                        "is_utf8": true,
+                        "converted": "Hello"
+                    },
+                    "436166c3a9": {
+                        "is_utf8": true,
+                        "converted": "Café"
+                    },
+                    "436166e9": {
+                        "is_utf8": false,
+                        "converted": "Café"
+                    },
+                    "4865006c6f": {
+                        "is_utf8": false,
+                        "converted": "Helo"
+                    },
+                    "4865076c6f": {
+                        "is_utf8": false,
+                        "converted": "Helo"
+                    }
+                },
+                "uuids": {
+                    "11111111-2222-4333-8444-555555555555": true,
+                    "AABBCCDD-EEFF-1122-3344-556677889900": true,
+                    "not-a-uuid": false,
+                    "11111111-2222-4333-8444-55555555555": false
+                }
+            }
+        },
+        "itip-parse-event-organizer-invite-and-update": {
+            "ability": "itip.parse_event",
+            "expected": {
+                "messages": [
+                    {
+                        "uid": "itip-1@example.test",
+                        "component": "VEVENT",
+                        "method": "REQUEST",
+                        "sequence": 2,
+                        "sender": "mailto:org@example.test",
+                        "sender_name": "Jane Van Placeholder",
+                        "recipient": "mailto:alex@example.test",
+                        "recipient_name": "Alex Example",
+                        "significant_change": true,
+                        "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:itip-1@example.test\r\nSEQUENCE:2\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY:Design Sync\r\nORGANIZER;CN=Jane Van Placeholder:mailto:org@example.test\r\nATTENDEE;CN=Alex Example;PARTSTAT=NEEDS-ACTION:mailto:alex@example.test\r\nATTENDEE;CN=Sam Test;PARTSTAT=NEEDS-ACTION:mailto:sam@example.test\r\nDTSTAMP:<DYNAMIC_DTSTAMP>\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+                    },
+                    {
+                        "uid": "itip-1@example.test",
+                        "component": "VEVENT",
+                        "method": "CANCEL",
+                        "sequence": 2,
+                        "sender": "mailto:org@example.test",
+                        "sender_name": "Jane Van Placeholder",
+                        "recipient": "mailto:old@example.test",
+                        "recipient_name": "Old Guest",
+                        "significant_change": true,
+                        "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:itip-1@example.test\r\nDTSTAMP:<DYNAMIC_DTSTAMP>\r\nSEQUENCE:2\r\nSUMMARY:Design Sync\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nORGANIZER;CN=Jane Van Placeholder:mailto:org@example.test\r\nATTENDEE;CN=Old Guest:mailto:old@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+                    },
+                    {
+                        "uid": "itip-1@example.test",
+                        "component": "VEVENT",
+                        "method": "REQUEST",
+                        "sequence": 2,
+                        "sender": "mailto:org@example.test",
+                        "sender_name": "Jane Van Placeholder",
+                        "recipient": "mailto:sam@example.test",
+                        "recipient_name": "Sam Test",
+                        "significant_change": true,
+                        "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:itip-1@example.test\r\nSEQUENCE:2\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY:Design Sync\r\nORGANIZER;CN=Jane Van Placeholder:mailto:org@example.test\r\nATTENDEE;CN=Alex Example;PARTSTAT=NEEDS-ACTION:mailto:alex@example.test\r\nATTENDEE;CN=Sam Test;PARTSTAT=NEEDS-ACTION:mailto:sam@example.test\r\nDTSTAMP:<DYNAMIC_DTSTAMP>\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+                    }
+                ]
+            }
+        },
+        "itip-parse-event-organizer-delete": {
+            "ability": "itip.parse_event",
+            "expected": {
+                "messages": [
+                    {
+                        "uid": "itip-del@example.test",
+                        "component": "VEVENT",
+                        "method": "CANCEL",
+                        "sequence": 2,
+                        "sender": "mailto:org@example.test",
+                        "sender_name": "Jane Van Placeholder",
+                        "recipient": "mailto:alex@example.test",
+                        "recipient_name": "Alex Example",
+                        "significant_change": true,
+                        "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:itip-del@example.test\r\nDTSTAMP:<DYNAMIC_DTSTAMP>\r\nSEQUENCE:2\r\nSUMMARY:Cancelled Sync\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nORGANIZER;CN=Jane Van Placeholder:mailto:org@example.test\r\nATTENDEE;CN=Alex Example:mailto:alex@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+                    }
+                ]
+            }
+        },
+        "itip-parse-event-attendee-reply": {
+            "ability": "itip.parse_event",
+            "expected": {
+                "messages": [
+                    {
+                        "uid": "itip-rep@example.test",
+                        "component": "VEVENT",
+                        "method": "REPLY",
+                        "sequence": 0,
+                        "sender": "mailto:alex@example.test",
+                        "sender_name": "Alex Example",
+                        "recipient": "mailto:org@example.test",
+                        "recipient_name": "Jane Van Placeholder",
+                        "significant_change": true,
+                        "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:itip-rep@example.test\r\nDTSTAMP:<DYNAMIC_DTSTAMP>\r\nSEQUENCE:0\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY:Design Sync\r\nORGANIZER;CN=Jane Van Placeholder:mailto:org@example.test\r\nATTENDEE;PARTSTAT=ACCEPTED;CN=Alex Example:mailto:alex@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+                    }
+                ]
+            }
+        },
+        "itip-process-message-request-cancel-reply": {
+            "ability": "itip.process_message",
+            "expected": {
+                "schedule_status_code": "1.2",
+                "after_request": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VEVENT\r\nUID:itip-proc@example.test\r\nSEQUENCE:1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY:Kickoff\r\nORGANIZER:mailto:org@example.test\r\nATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:alex@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+                "after_reply": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VEVENT\r\nUID:itip-proc@example.test\r\nSEQUENCE:1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY:Kickoff\r\nORGANIZER:mailto:org@example.test\r\nATTENDEE;PARTSTAT=ACCEPTED;SCHEDULE-STATUS=2.0:mailto:alex@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+                "after_cancel": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VEVENT\r\nUID:itip-proc@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY:Kickoff\r\nORGANIZER:mailto:org@example.test\r\nATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:alex@example.test\r\nSTATUS:CANCELLED\r\nSEQUENCE:2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        }
+    }
+}

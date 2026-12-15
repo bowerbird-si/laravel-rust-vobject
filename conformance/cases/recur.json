@@ -1,0 +1,198 @@
+{
+  "group": "recur",
+  "cases": [
+    {
+      "id": "rrule-daily-count-interval",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=DAILY;INTERVAL=2;COUNT=5",
+      "start": "2026-01-01T09:00:00Z",
+      "tz": "UTC",
+      "limit": 10
+    },
+    {
+      "id": "rrule-daily-byday-bymonth-until",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=DAILY;BYDAY=MO,WE,FR;BYMONTH=1;UNTIL=20260115T235959Z",
+      "start": "2026-01-01T09:00:00Z",
+      "tz": "UTC",
+      "limit": 20
+    },
+    {
+      "id": "rrule-daily-byhour",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=DAILY;INTERVAL=2;BYHOUR=9,14;COUNT=5",
+      "start": "2026-01-01T09:00:00Z",
+      "tz": "UTC",
+      "limit": 10
+    },
+    {
+      "id": "rrule-until-before-start-clamped",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=DAILY;UNTIL=20251201T000000Z",
+      "start": "2026-01-01T09:00:00Z",
+      "tz": "UTC",
+      "limit": 10
+    },
+    {
+      "id": "rrule-hourly-dst-jump",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=HOURLY;INTERVAL=2;COUNT=6",
+      "start": "2026-03-29T00:30:00",
+      "tz": "Europe/Brussels",
+      "limit": 10
+    },
+    {
+      "id": "rrule-weekly-byday-wkst-interval",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=TU,TH,SU;COUNT=8",
+      "start": "2026-01-06T10:00:00Z",
+      "tz": "UTC",
+      "limit": 10
+    },
+    {
+      "id": "rrule-monthly-day31-skip-short",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=MONTHLY;COUNT=6",
+      "start": "2026-01-31T10:00:00Z",
+      "tz": "UTC",
+      "limit": 10
+    },
+    {
+      "id": "rrule-monthly-byday-ordinals-and-neg",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=MONTHLY;BYDAY=1MO,-1FR;COUNT=6",
+      "start": "2026-01-05T10:00:00Z",
+      "tz": "UTC",
+      "limit": 10
+    },
+    {
+      "id": "rrule-monthly-bymonthday-and-bysetpos",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=5",
+      "start": "2026-01-30T10:00:00Z",
+      "tz": "UTC",
+      "limit": 10
+    },
+    {
+      "id": "rrule-monthly-bymonthday-neg",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=MONTHLY;BYMONTHDAY=1,-1;COUNT=6",
+      "start": "2026-01-01T10:00:00Z",
+      "tz": "UTC",
+      "limit": 10
+    },
+    {
+      "id": "rrule-yearly-leap-day",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=YEARLY;COUNT=4",
+      "start": "2024-02-29T10:00:00Z",
+      "tz": "UTC",
+      "limit": 10
+    },
+    {
+      "id": "rrule-yearly-bymonth-byday",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=YEARLY;BYMONTH=3,10;BYDAY=-1SU;COUNT=5",
+      "start": "2026-03-29T02:00:00Z",
+      "tz": "UTC",
+      "limit": 10
+    },
+    {
+      "id": "rrule-yearly-byweekno",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=YEARLY;BYWEEKNO=1,20;BYDAY=MO,FR;COUNT=6",
+      "start": "2026-01-01T09:00:00Z",
+      "tz": "UTC",
+      "limit": 10
+    },
+    {
+      "id": "rrule-yearly-byyearday",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=YEARLY;BYYEARDAY=1,-1;COUNT=5",
+      "start": "2026-01-01T09:00:00Z",
+      "tz": "UTC",
+      "limit": 10
+    },
+    {
+      "id": "rrule-fastforward-and-infinite",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_iter",
+      "rrule": "FREQ=DAILY",
+      "start": "2026-01-01T09:00:00Z",
+      "tz": "UTC",
+      "fast_forward": "2026-01-10T00:00:00Z",
+      "limit": 4
+    },
+    {
+      "id": "rrule-invalid-errors",
+      "ability": "recur.rrule_iterator",
+      "op": "rrule_errors",
+      "rrules": [
+        "FREQ=BOGUS",
+        "FREQ=DAILY;COUNT=0",
+        "FREQ=DAILY;INTERVAL=-1",
+        "FREQ=MONTHLY;BYDAY=9MO",
+        "FREQ=YEARLY;BYMONTH=13",
+        "FREQ=YEARLY;BYWEEKNO=0",
+        "FREQ=YEARLY;BYYEARDAY=367",
+        "FREQ=DAILY;UNKNOWN=1"
+      ]
+    },
+    {
+      "id": "rdate-iterator-basic",
+      "ability": "recur.rdate_iterator",
+      "op": "rdate_iter",
+      "rdates": ["20260105T090000Z", "20260112T090000Z", "20260119T090000Z"],
+      "start": "2026-01-01T09:00:00Z",
+      "tz": "UTC",
+      "fast_forward": "2026-01-06T00:00:00Z"
+    },
+    {
+      "id": "event-iterator-exdate-and-override",
+      "ability": "recur.event_iterator",
+      "op": "event_iter",
+      "uid": "evt-recur-1@example.test",
+      "tz": "UTC",
+      "limit": 10,
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-recur-1@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260101T100000Z\r\nDTEND:20260101T110000Z\r\nSUMMARY:Daily Standup\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEXDATE:20260102T100000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:evt-recur-1@example.test\r\nDTSTAMP:20260101T000000Z\r\nRECURRENCE-ID:20260104T100000Z\r\nDTSTART:20260103T150000Z\r\nDTEND:20260103T163000Z\r\nSUMMARY:Moved Standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "event-iterator-all-excluded-no-instances",
+      "ability": "recur.event_iterator",
+      "op": "event_iter_error",
+      "uid": "evt-none@example.test",
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-none@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260101T100000Z\r\nRRULE:FREQ=DAILY;COUNT=1\r\nEXDATE:20260101T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "vcalendar-expand-tz-and-overrides",
+      "ability": "vcalendar.expand",
+      "op": "vcalendar_expand",
+      "start": "2026-01-01T00:00:00Z",
+      "end": "2026-01-05T00:00:00Z",
+      "tz": "UTC",
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Brussels\r\nBEGIN:STANDARD\r\nDTSTART:19701025T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:evt-exp-1@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;TZID=Europe/Brussels:20260101T100000\r\nDTEND;TZID=Europe/Brussels:20260101T110000\r\nSUMMARY:Brussels Morning\r\nRRULE:FREQ=DAILY;COUNT=10\r\nEXDATE;TZID=Europe/Brussels:20260102T100000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:evt-single@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260103T120000Z\r\nDURATION:PT30M\r\nSUMMARY:Single Event\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:evt-out@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260201T120000Z\r\nDTEND:20260201T130000Z\r\nSUMMARY:Outside Range\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "vcalendar-queries-and-time-ranges",
+      "ability": "vcalendar.query",
+      "op": "component_queries",
+      "range_start": "2026-01-10T00:00:00Z",
+      "range_end": "2026-01-11T00:00:00Z",
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VTIMEZONE\r\nTZID:UTC\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:q-evt@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260110T100000Z\r\nDTEND:20260110T110000Z\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDURATION:PT5M\r\nREPEAT:2\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:q-evt@example.test\r\nDTSTAMP:20260101T000000Z\r\nRECURRENCE-ID:20260111T100000Z\r\nDTSTART:20260111T120000Z\r\nDTEND:20260111T130000Z\r\nEND:VEVENT\r\nBEGIN:VTODO\r\nUID:q-todo@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260110T080000Z\r\nDUE:20260110T180000Z\r\nEND:VTODO\r\nBEGIN:VJOURNAL\r\nUID:q-journal@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;VALUE=DATE:20260110\r\nEND:VJOURNAL\r\nBEGIN:VFREEBUSY\r\nUID:q-fb@example.test\r\nDTSTAMP:20260101T000000Z\r\nFREEBUSY:20260110T090000Z/20260110T120000Z\r\nFREEBUSY;FBTYPE=FREE:20260110T130000Z/PT1H\r\nEND:VFREEBUSY\r\nBEGIN:VAVAILABILITY\r\nUID:q-avail@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260110T000000Z\r\nDURATION:P1D\r\nBEGIN:AVAILABLE\r\nUID:q-sub@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260110T090000Z\r\nDURATION:PT8H\r\nEND:AVAILABLE\r\nEND:VAVAILABILITY\r\nEND:VCALENDAR\r\n"
+    }
+  ]
+}

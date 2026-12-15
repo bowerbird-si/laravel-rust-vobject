@@ -1,0 +1,318 @@
+{
+    "provenance": {
+        "php": "8.5",
+        "packages": {
+            "sabre/uri": "3.1.0",
+            "sabre/vobject": "5.0.0",
+            "sabre/xml": "4.1.0"
+        },
+        "generator": "conformance/php/generate.php"
+    },
+    "group": "recur",
+    "cases": {
+        "rrule-daily-count-interval": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00[Z]",
+                    "2026-01-03T09:00:00+00:00[Z]",
+                    "2026-01-05T09:00:00+00:00[Z]",
+                    "2026-01-07T09:00:00+00:00[Z]",
+                    "2026-01-09T09:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-daily-byday-bymonth-until": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00[Z]",
+                    "2026-01-02T09:00:00+00:00[Z]",
+                    "2026-01-05T09:00:00+00:00[Z]",
+                    "2026-01-07T09:00:00+00:00[Z]",
+                    "2026-01-09T09:00:00+00:00[Z]",
+                    "2026-01-12T09:00:00+00:00[Z]",
+                    "2026-01-14T09:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-daily-byhour": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00[Z]",
+                    "2026-01-01T14:00:00+00:00[Z]",
+                    "2026-01-03T09:00:00+00:00[Z]",
+                    "2026-01-03T14:00:00+00:00[Z]",
+                    "2026-01-05T09:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-until-before-start-clamped": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-hourly-dst-jump": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-03-29T00:30:00+01:00[Europe/Brussels]",
+                    "2026-03-29T03:30:00+02:00[Europe/Brussels]",
+                    "2026-03-29T04:30:00+02:00[Europe/Brussels]",
+                    "2026-03-29T06:30:00+02:00[Europe/Brussels]",
+                    "2026-03-29T08:30:00+02:00[Europe/Brussels]",
+                    "2026-03-29T10:30:00+02:00[Europe/Brussels]"
+                ]
+            }
+        },
+        "rrule-weekly-byday-wkst-interval": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-01-06T10:00:00+00:00[Z]",
+                    "2026-01-08T10:00:00+00:00[Z]",
+                    "2026-01-18T10:00:00+00:00[Z]",
+                    "2026-01-20T10:00:00+00:00[Z]",
+                    "2026-01-22T10:00:00+00:00[Z]",
+                    "2026-02-01T10:00:00+00:00[Z]",
+                    "2026-02-03T10:00:00+00:00[Z]",
+                    "2026-02-05T10:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-monthly-day31-skip-short": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-01-31T10:00:00+00:00[Z]",
+                    "2026-03-31T10:00:00+00:00[Z]",
+                    "2026-05-31T10:00:00+00:00[Z]",
+                    "2026-07-31T10:00:00+00:00[Z]",
+                    "2026-08-31T10:00:00+00:00[Z]",
+                    "2026-10-31T10:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-monthly-byday-ordinals-and-neg": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-01-05T10:00:00+00:00[Z]",
+                    "2026-01-30T10:00:00+00:00[Z]",
+                    "2026-02-02T10:00:00+00:00[Z]",
+                    "2026-02-27T10:00:00+00:00[Z]",
+                    "2026-03-02T10:00:00+00:00[Z]",
+                    "2026-03-27T10:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-monthly-bymonthday-and-bysetpos": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-01-30T10:00:00+00:00[Z]",
+                    "2026-02-27T10:00:00+00:00[Z]",
+                    "2026-03-31T10:00:00+00:00[Z]",
+                    "2026-04-30T10:00:00+00:00[Z]",
+                    "2026-05-29T10:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-monthly-bymonthday-neg": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-01-01T10:00:00+00:00[Z]",
+                    "2026-01-31T10:00:00+00:00[Z]",
+                    "2026-02-01T10:00:00+00:00[Z]",
+                    "2026-02-28T10:00:00+00:00[Z]",
+                    "2026-03-01T10:00:00+00:00[Z]",
+                    "2026-03-31T10:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-yearly-leap-day": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2024-02-29T10:00:00+00:00[Z]",
+                    "2028-02-29T10:00:00+00:00[Z]",
+                    "2032-02-29T10:00:00+00:00[Z]",
+                    "2036-02-29T10:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-yearly-bymonth-byday": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-03-29T02:00:00+00:00[Z]",
+                    "2026-10-25T02:00:00+00:00[Z]",
+                    "2027-03-28T02:00:00+00:00[Z]",
+                    "2027-10-31T02:00:00+00:00[Z]",
+                    "2028-03-26T02:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-yearly-byweekno": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00[Z]",
+                    "2026-01-02T09:00:00+00:00[Z]",
+                    "2026-05-11T09:00:00+00:00[Z]",
+                    "2026-05-15T09:00:00+00:00[Z]",
+                    "2027-01-04T09:00:00+00:00[Z]",
+                    "2027-01-08T09:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-yearly-byyearday": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": false,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00[Z]",
+                    "2026-12-31T09:00:00+00:00[Z]",
+                    "2027-01-01T09:00:00+00:00[Z]",
+                    "2027-12-31T09:00:00+00:00[Z]",
+                    "2028-01-01T09:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-fastforward-and-infinite": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "is_infinite": true,
+                "occurrences": [
+                    "2026-01-10T09:00:00+00:00[Z]",
+                    "2026-01-11T09:00:00+00:00[Z]",
+                    "2026-01-12T09:00:00+00:00[Z]",
+                    "2026-01-13T09:00:00+00:00[Z]"
+                ]
+            }
+        },
+        "rrule-invalid-errors": {
+            "ability": "recur.rrule_iterator",
+            "expected": {
+                "errors": {
+                    "FREQ=BOGUS": true,
+                    "FREQ=DAILY;COUNT=0": true,
+                    "FREQ=DAILY;INTERVAL=-1": true,
+                    "FREQ=MONTHLY;BYDAY=9MO": true,
+                    "FREQ=YEARLY;BYMONTH=13": true,
+                    "FREQ=YEARLY;BYWEEKNO=0": true,
+                    "FREQ=YEARLY;BYYEARDAY=367": true,
+                    "FREQ=DAILY;UNKNOWN=1": true
+                }
+            }
+        },
+        "rdate-iterator-basic": {
+            "ability": "recur.rdate_iterator",
+            "expected": {
+                "is_infinite": false,
+                "all": [
+                    "2026-01-01T09:00:00+00:00[Z]",
+                    "2026-01-05T09:00:00+00:00[UTC]",
+                    "2026-01-12T09:00:00+00:00[UTC]",
+                    "2026-01-19T09:00:00+00:00[UTC]"
+                ],
+                "after_fast_forward": [
+                    "2026-01-12T09:00:00+00:00[UTC]",
+                    "2026-01-19T09:00:00+00:00[UTC]"
+                ]
+            }
+        },
+        "event-iterator-exdate-and-override": {
+            "ability": "recur.event_iterator",
+            "expected": {
+                "is_infinite": false,
+                "instances": [
+                    {
+                        "start": "2026-01-01T10:00:00+00:00[UTC]",
+                        "end": "2026-01-01T11:00:00+00:00[UTC]",
+                        "summary": "Daily Standup",
+                        "recurrence_id": "20260101T100000Z"
+                    },
+                    {
+                        "start": "2026-01-03T10:00:00+00:00[UTC]",
+                        "end": "2026-01-03T11:00:00+00:00[UTC]",
+                        "summary": "Daily Standup",
+                        "recurrence_id": "20260103T100000Z"
+                    },
+                    {
+                        "start": "2026-01-03T15:00:00+00:00[UTC]",
+                        "end": "2026-01-03T16:30:00+00:00[UTC]",
+                        "summary": "Moved Standup",
+                        "recurrence_id": "20260104T100000Z"
+                    },
+                    {
+                        "start": "2026-01-05T10:00:00+00:00[UTC]",
+                        "end": "2026-01-05T11:00:00+00:00[UTC]",
+                        "summary": "Daily Standup",
+                        "recurrence_id": "20260105T100000Z"
+                    }
+                ]
+            }
+        },
+        "event-iterator-all-excluded-no-instances": {
+            "ability": "recur.event_iterator",
+            "expected": {
+                "error": true,
+                "exception": "NoInstancesException"
+            }
+        },
+        "vcalendar-expand-tz-and-overrides": {
+            "ability": "vcalendar.expand",
+            "expected": {
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sabre//Sabre VObject 5.0.0//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VEVENT\r\nUID:evt-single@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260103T120000Z\r\nDURATION:PT30M\r\nSUMMARY:Single Event\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:evt-exp-1@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260101T090000Z\r\nDTEND:20260101T100000Z\r\nSUMMARY:Brussels Morning\r\nRECURRENCE-ID:20260101T090000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:evt-exp-1@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260103T090000Z\r\nDTEND:20260103T100000Z\r\nSUMMARY:Brussels Morning\r\nRECURRENCE-ID:20260103T090000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:evt-exp-1@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260104T090000Z\r\nDTEND:20260104T100000Z\r\nSUMMARY:Brussels Morning\r\nRECURRENCE-ID:20260104T090000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "vcalendar-queries-and-time-ranges": {
+            "ability": "vcalendar.query",
+            "expected": {
+                "base_components": [
+                    "VEVENT:q-evt@example.test",
+                    "VTODO:q-todo@example.test",
+                    "VJOURNAL:q-journal@example.test",
+                    "VFREEBUSY:q-fb@example.test",
+                    "VAVAILABILITY:q-avail@example.test"
+                ],
+                "by_uid_count": 2,
+                "vevent_in_range": true,
+                "valarm_trigger": "2026-01-10T09:45:00+00:00[UTC]",
+                "valarm_in_range": true,
+                "vtodo_in_range": true,
+                "vjournal_in_range": true,
+                "vfb_free_busy_slot": false,
+                "vfb_free_open_slot": true,
+                "vavail_in_range": true,
+                "vavail_effective": [
+                    "2026-01-10T00:00:00+00:00[UTC]",
+                    "2026-01-11T00:00:00+00:00[UTC]"
+                ],
+                "avail_effective": [
+                    "2026-01-10T09:00:00+00:00[UTC]",
+                    "2026-01-10T17:00:00+00:00[UTC]"
+                ]
+            }
+        }
+    }
+}

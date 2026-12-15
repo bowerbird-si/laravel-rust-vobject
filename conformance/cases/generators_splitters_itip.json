@@ -1,0 +1,99 @@
+{
+  "group": "generators_splitters_itip",
+  "cases": [
+    {
+      "id": "freebusy-data-merge-and-split",
+      "ability": "freebusy.generate",
+      "op": "freebusy_data",
+      "start": 1000,
+      "end": 2000,
+      "adds": [
+        [1100, 1300, "BUSY"],
+        [1300, 1400, "BUSY"],
+        [1500, 1700, "BUSY-TENTATIVE"],
+        [1550, 1600, "BUSY"],
+        [900, 1050, "BUSY-UNAVAILABLE"]
+      ]
+    },
+    {
+      "id": "freebusy-generator-events-and-availability",
+      "ability": "freebusy.generate",
+      "op": "freebusy_generate",
+      "start": "2026-01-12T00:00:00Z",
+      "end": "2026-01-13T00:00:00Z",
+      "tz": "UTC",
+      "objects": [
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:fb-1@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260112T100000Z\r\nDTEND:20260112T110000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:fb-2@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260112T120000Z\r\nDTEND:20260112T130000Z\r\nSTATUS:TENTATIVE\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:fb-3@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260112T140000Z\r\nDTEND:20260112T150000Z\r\nTRANSP:TRANSPARENT\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:fb-4@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260112T150000Z\r\nDTEND:20260112T160000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+      ],
+      "vavailability": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VAVAILABILITY\r\nUID:va-1@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260112T000000Z\r\nDTEND:20260113T000000Z\r\nBEGIN:AVAILABLE\r\nUID:av-1@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260112T090000Z\r\nDTEND:20260112T170000Z\r\nEND:AVAILABLE\r\nEND:VAVAILABILITY\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "birthday-generator-cards",
+      "ability": "birthday.generate",
+      "op": "birthday_generate",
+      "format": "%1$s's Birthday",
+      "cards": [
+        "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:card-1@example.test\r\nFN:Jane Van Placeholder\r\nBDAY:19900407\r\nEND:VCARD\r\n",
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:card-2@example.test\r\nFN:Alex Example\r\nBDAY;X-APPLE-OMIT-YEAR=1604:1604-08-15\r\nEND:VCARD\r\n",
+        "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:card-3@example.test\r\nFN:No Birthday\r\nEND:VCARD\r\n"
+      ]
+    },
+    {
+      "id": "splitter-icalendar-multi-uid",
+      "ability": "splitter.icalendar",
+      "op": "split_ical",
+      "input": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Brussels\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:uid-a@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260110T100000Z\r\nSUMMARY:Master A\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:uid-b@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260111T100000Z\r\nSUMMARY:Event B\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:uid-a@example.test\r\nDTSTAMP:20260101T000000Z\r\nRECURRENCE-ID:20260112T100000Z\r\nDTSTART:20260112T110000Z\r\nSUMMARY:Override A\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "splitter-vcard-multi",
+      "ability": "splitter.vcard",
+      "op": "split_vcard",
+      "input": "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Jane Van Placeholder\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nFN:Alex Example\r\nEND:VCARD\r\n"
+    },
+    {
+      "id": "util-string-utf8-and-uuid",
+      "ability": "util.string_uuid",
+      "op": "string_uuid",
+      "utf8_hex_inputs": ["48656c6c6f", "436166c3a9", "436166e9", "4865006c6f", "4865076c6f"],
+      "uuids": [
+        "11111111-2222-4333-8444-555555555555",
+        "AABBCCDD-EEFF-1122-3344-556677889900",
+        "not-a-uuid",
+        "11111111-2222-4333-8444-55555555555"
+      ]
+    },
+    {
+      "id": "itip-parse-event-organizer-invite-and-update",
+      "ability": "itip.parse_event",
+      "op": "itip_parse_event",
+      "user": "mailto:org@example.test",
+      "new_calendar": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:itip-1@example.test\r\nSEQUENCE:2\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY:Design Sync\r\nORGANIZER;CN=Jane Van Placeholder:mailto:org@example.test\r\nATTENDEE;CN=Alex Example:mailto:alex@example.test\r\nATTENDEE;CN=Sam Test:mailto:sam@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "old_calendar": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:itip-1@example.test\r\nSEQUENCE:1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260120T090000Z\r\nDTEND:20260120T100000Z\r\nSUMMARY:Design Sync\r\nORGANIZER;CN=Jane Van Placeholder:mailto:org@example.test\r\nATTENDEE;CN=Alex Example:mailto:alex@example.test\r\nATTENDEE;CN=Old Guest:mailto:old@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "itip-parse-event-organizer-delete",
+      "ability": "itip.parse_event",
+      "op": "itip_parse_event",
+      "user": "mailto:org@example.test",
+      "new_calendar": null,
+      "old_calendar": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:itip-del@example.test\r\nSEQUENCE:1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY:Cancelled Sync\r\nORGANIZER;CN=Jane Van Placeholder:mailto:org@example.test\r\nATTENDEE;CN=Alex Example:mailto:alex@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "itip-parse-event-attendee-reply",
+      "ability": "itip.parse_event",
+      "op": "itip_parse_event",
+      "user": "mailto:alex@example.test",
+      "new_calendar": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:itip-rep@example.test\r\nSEQUENCE:0\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY:Design Sync\r\nORGANIZER;CN=Jane Van Placeholder:mailto:org@example.test\r\nATTENDEE;CN=Alex Example;PARTSTAT=ACCEPTED:mailto:alex@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "old_calendar": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:itip-rep@example.test\r\nSEQUENCE:0\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY:Design Sync\r\nORGANIZER;CN=Jane Van Placeholder:mailto:org@example.test\r\nATTENDEE;CN=Alex Example;PARTSTAT=NEEDS-ACTION:mailto:alex@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "itip-process-message-request-cancel-reply",
+      "ability": "itip.process_message",
+      "op": "itip_process_message",
+      "organizer": "mailto:org@example.test",
+      "attendee": "mailto:alex@example.test",
+      "invite": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:itip-proc@example.test\r\nSEQUENCE:1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nSUMMARY:Kickoff\r\nORGANIZER:mailto:org@example.test\r\nATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:alex@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "reply": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:itip-proc@example.test\r\nSEQUENCE:1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260120T100000Z\r\nDTEND:20260120T110000Z\r\nORGANIZER:mailto:org@example.test\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:alex@example.test\r\nREQUEST-STATUS:2.0;Success\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    }
+  ]
+}
