@@ -1,0 +1,93 @@
+tagline = "Rust port of sabre/vobject: iCalendar, vCard, jCal/jCard, and xCal/xCard parsing, validation, and recurrence expansion."
+lead = "Parses, validates, repairs, converts, and expands RFC 5545 iCalendar, RFC 6350/2426 vCard, jCal/jCard JSON, and xCal/xCard XML documents with bounded resource limits for untrusted uploads and Laravel for Rust validation and response helpers. Verified against 100 PHP-generated fixtures from sabre/vobject 5.0.0."
+install = "cargo add --git https://github.com/bowerbird-si/laravel-rust-vobject laravel-rust-vobject"
+
+[[feature]]
+title = "iCalendar, vCard, jCal/jCard, and xCal/xCard"
+text = "Reads and writes RFC 5545 (.ics), RFC 6350/2426 (.vcf), RFC 7265/7095 JSON, and RFC 6321/6351 XML with 75-octet UTF-8 folding, RFC 6868 parameters, property groups, and quoted-printable decoding."
+
+[[feature]]
+title = "Validation, repair, and vCard conversion"
+text = "Runs CalDAV and CardDAV profile checks, repairs missing required properties and malformed dates in place, and converts contacts across vCard 2.1, 3.0, and 4.0."
+
+[[feature]]
+title = "Recurrence expansion, free-busy, and iTIP"
+text = "Expands RRULE, RDATE, EXDATE, and RECURRENCE-ID overrides across IANA and Windows timezones, computes free-busy and birthday calendars, splits streams, and handles iTIP scheduling."
+
+[[feature]]
+title = "Bounded for untrusted calendar uploads"
+text = "Caps input bytes, line and unfolded property length, component depth and counts, recurrence steps, and XML/JSON nesting, while rejecting XML DOCTYPE and external entity declarations."
+
+[[feature]]
+title = "Framework-free core crate"
+text = "Use laravel-rust-vobject-core directly in CalDAV/CardDAV services, CLI tools, or workers without depending on Laravel for Rust."
+
+[[feature]]
+title = "Laravel validation and HTTP/mail adapters"
+text = "Validate uploaded .ics and .vcf files with VObjectRule and return RFC-compliant inline responses, safe file downloads, and mail attachments."
+
+[[example]]
+title = "Parse, validate, and expand a recurring calendar"
+text = "Read an iCalendar string under strict limits, check RFC 5545 validity, and expand recurring events within a UTC window."
+lang = "rust"
+code = """
+use laravel_rust_vobject::{
+    Charset, DateTimeParser, Limits, ReadOptions, Reader, ValidateOptions, VObjectError,
+};
+
+fn main() -> Result<(), VObjectError> {
+    let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//App//EN\r\n\
+BEGIN:VEVENT\r\nUID:evt-2026-01\r\nDTSTAMP:20260101T000000Z\r\n\
+DTSTART:20260105T090000Z\r\nDTEND:20260105T093000Z\r\nSUMMARY:Standup\r\n\
+RRULE:FREQ=WEEKLY;COUNT=3\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+    let mut cal = Reader::read_with_limits(ics, ReadOptions::NONE, Charset::Utf8, Limits::strict())?;
+    assert!(cal.validate(ValidateOptions::NONE).is_empty());
+
+    let start = DateTimeParser::parse_datetime("20260101T000000Z", None)?;
+    let end = DateTimeParser::parse_datetime("20260201T000000Z", None)?;
+    let expanded = cal.expand(&start, &end, None, Limits::strict())?;
+    assert_eq!(expanded.root.select_components("VEVENT").len(), 3);
+    Ok(())
+}
+"""
+
+[[example]]
+title = "Convert vCard 3.0 to vCard 4.0 and jCard JSON"
+text = "Upgrade legacy vCard 3.0 contacts to RFC 6350 vCard 4.0 and serialize them to RFC 7095 jCard."
+lang = "rust"
+code = """
+use laravel_rust_vobject::{Charset, DocumentType, ReadOptions, Reader, VObjectError, Writer};
+
+fn main() -> Result<(), VObjectError> {
+    let vcf = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Jane Van Placeholder\r\n\
+N:Van Placeholder;Jane;;;\r\nTEL;TYPE=WORK:+1-555-0100\r\nEND:VCARD\r\n";
+
+    let card = Reader::read(vcf, ReadOptions::NONE, Charset::Utf8)?;
+    let card4 = card.convert(DocumentType::VCard40)?;
+    let jcard = Writer::write_json(&card4)?;
+    assert!(jcard.contains("\"vcard\""));
+    Ok(())
+}
+"""
+
+[[example]]
+title = "Validate uploaded .ics files in Laravel"
+text = "Use VObjectRule with strict limits and CalDAV checks on multipart uploads."
+lang = "rust"
+code = """
+use laravel::http::UploadedFile;
+use laravel_rust_vobject::{VObjectRule, ValidateOptions};
+
+#[laravel::input]
+#[validate(anyone)]
+struct ImportCalendar {
+    #[validate(
+        required,
+        VObjectRule::icalendar()
+            .strict()
+            .with_validate_options(ValidateOptions::PROFILE_CALDAV)
+    )]
+    calendar: UploadedFile,
+}
+"""

@@ -19,10 +19,48 @@ laravel-rust-vobject = { git = "https://github.com/bowerbird-si/laravel-rust-vob
 ```
 
 ```rust
-//! Quick start: the README shows this program, and CI builds and runs it.
+use laravel_rust_vobject::{
+    AdapterError, Charset, DateTimeParser, DocumentLaravelExt, DocumentType, Limits, ReadOptions,
+    Reader, ValidateOptions, Writer,
+};
 
-fn main() {
-    println!("laravel-rust-vobject {}", laravel_rust_vobject::version());
+fn main() -> Result<(), AdapterError> {
+    let ics = "\
+BEGIN:VCALENDAR\r\n\
+VERSION:2.0\r\n\
+PRODID:-//Example//VObject Quickstart//EN\r\n\
+BEGIN:VEVENT\r\n\
+UID:standup-1@example.test\r\n\
+DTSTAMP:20260101T000000Z\r\n\
+DTSTART:20260105T090000Z\r\n\
+DTEND:20260105T093000Z\r\n\
+SUMMARY:Weekly Standup\r\n\
+RRULE:FREQ=WEEKLY;COUNT=3\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n";
+
+    let mut cal =
+        Reader::read_with_limits(ics, ReadOptions::NONE, Charset::Utf8, Limits::strict())?;
+    let warnings = cal.validate(ValidateOptions::NONE);
+    assert!(warnings.is_empty());
+
+    let start = DateTimeParser::parse_datetime("20260101T000000Z", None)?;
+    let end = DateTimeParser::parse_datetime("20260201T000000Z", None)?;
+    let expanded = cal.expand(&start, &end, None, Limits::strict())?;
+    assert_eq!(expanded.root.select_components("VEVENT").len(), 3);
+
+    let vcf = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Jane Van Placeholder\r\nN:Van Placeholder;Jane;;;\r\nEMAIL;TYPE=WORK:jane@example.test\r\nEND:VCARD\r\n";
+    let card = Reader::read(vcf, ReadOptions::NONE, Charset::Utf8)?;
+    let card4 = card.convert(DocumentType::VCard40)?;
+    let jcard = Writer::write_json(&card4)?;
+    assert!(jcard.contains("\"vcard\""));
+
+    let response = cal.to_download_response("standup.ics")?;
+    assert_eq!(
+        response.headers()["content-type"],
+        "text/calendar; charset=utf-8"
+    );
+    Ok(())
 }
 ```
 
@@ -45,7 +83,12 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 
 ## Differences from PHP
 
-None yet. Every deliberate difference is listed here, with its reason.
+Every deliberate difference is recorded as `diverged` in [`parity.toml`](https://github.com/bowerbird-si/laravel-rust-vobject/blob/main/parity.toml):
+
+- **No `bin/vobject` CLI executable** (`Sabre\VObject\Cli`): this package ships Rust library crates (`laravel-rust-vobject-core` and `laravel-rust-vobject`); all validate, repair, convert, and format operations are exposed through the library API.
+- **No PHPUnit assertion trait** (`Sabre\VObject\PHPUnitAssertions`): Rust tests compare serialized output or `Document` values directly using standard assertions.
+- **Explicit typed methods instead of PHP magic access** (`Component::__get/__set/__isset/__unset`, `ArrayAccess`, `ElementList`, `Node::destroy`): replaced by owned Rust values and explicit typed methods with no reference cycles.
+- **Per-call `Limits` instead of global mutable `Settings` statics** (`Settings::$minDate`, `$maxDate`, `$maxRecurrences`, static `TimeZoneUtil` maps): explicit per-call `Limits` keep concurrent callers isolated and bounded by default.
 
 ## Installation and configuration
 
@@ -79,7 +122,7 @@ sure, open an issue first.
 
 ## Credits
 
-Based on [sabre/vobject](https://github.com/sabre-io/vobject). Its licence notice is in [NOTICE](NOTICE).
+Ported from [`sabre/vobject`](https://github.com/sabre-io/vobject) 5.0.0 and [`sabre/xml`](https://github.com/sabre-io/xml) 4.1.0 (fruux GmbH, `BSD-3-Clause`), with Windows-to-IANA timezone mappings derived from Unicode CLDR `windowsZones.xml` (`Unicode-DFS-2016`). Full attribution and licence texts are in [NOTICE](NOTICE) and [LICENSES/](LICENSES/).
 
 ## Status and licence
 
