@@ -249,6 +249,7 @@ fn parse_xcal_children(
                             detail: format!("component count exceeded {}", limits.max_components),
                         });
                     }
+                    validate_xml_vobject_token(&comp_node.name, "component")?;
                     let mut sub = Component::new(&comp_node.name);
                     parse_xcal_children(
                         doc,
@@ -289,23 +290,49 @@ fn parse_xml_properties(
             let mut raw_xml = format!("<{} xmlns=\"{}\"", xml_prop.name, xml_prop.ns);
             for (ak, av) in &xml_prop.attrs {
                 raw_xml.push_str(&format!(" {ak}=\"{}\"", av.replace('"', "\\\"")));
+                if raw_xml.len() > limits.max_unfolded_property_bytes {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_unfolded_property_bytes",
+                        detail: format!(
+                            "foreign XML property exceeded {} bytes",
+                            limits.max_unfolded_property_bytes
+                        ),
+                    });
+                }
             }
             raw_xml.push('>');
             raw_xml.push_str(&xml_prop.text);
             raw_xml.push_str(&format!("</{}>", xml_prop.name));
+            if raw_xml.len() > limits.max_unfolded_property_bytes {
+                return Err(VObjectError::LimitExceeded {
+                    limit: "max_unfolded_property_bytes",
+                    detail: format!(
+                        "foreign XML property exceeded {} bytes",
+                        limits.max_unfolded_property_bytes
+                    ),
+                });
+            }
             let prop = doc.create_property("XML", Some(&raw_xml), Vec::new(), Some("text"));
             parent_comp.add_property(prop);
             continue;
         }
 
-        // xCard `<group name="...">`
+        // xCard `<group name="...">` (RFC 6351 forbids nested `<group>` elements).
         if xml_prop.name == "group" {
+            if !group_prefix.is_empty() {
+                return Err(VObjectError::Xml(
+                    "nested xCard <group> elements are not allowed".to_owned(),
+                ));
+            }
             if let Some((_, gname)) = xml_prop.attrs.iter().find(|(k, _)| k == "name") {
+                validate_xml_vobject_token(gname, "group")?;
                 let prefix = format!("{}.", gname.to_ascii_uppercase());
                 parse_xml_properties(doc, &xml_prop.children, parent_comp, &prefix, prop_count, limits)?;
             }
             continue;
         }
+
+        validate_xml_vobject_token(&xml_prop.name, "property")?;
 
         *prop_count += 1;
         if *prop_count > limits.max_properties {
@@ -330,6 +357,7 @@ fn parse_xml_properties(
                             ),
                         });
                     }
+                    validate_xml_vobject_token(&pnode.name, "parameter")?;
                     let pvals: Vec<String> = pnode.children.iter().map(|vn| vn.text.clone()).collect();
                     params.push(Parameter::new(
                         pnode.name.to_ascii_uppercase(),
@@ -534,6 +562,7 @@ fn write_xcal_component(
     root: &Component,
 ) -> Result<(), VObjectError> {
     let tag = comp.name.to_ascii_lowercase();
+    validate_xml_tag_name(&tag)?;
     writer
         .write_event(Event::Start(BytesStart::new(tag.as_str())))
         .map_err(|e| VObjectError::Xml(e.to_string()))?;
@@ -630,6 +659,7 @@ fn write_xml_property(
     root: &Component,
 ) -> Result<(), VObjectError> {
     let tag = prop.name.to_ascii_lowercase();
+    validate_xml_tag_name(&tag)?;
     writer
         .write_event(Event::Start(BytesStart::new(tag.as_str())))
         .map_err(|e| VObjectError::Xml(e.to_string()))?;
@@ -641,6 +671,7 @@ fn write_xml_property(
             .map_err(|e| VObjectError::Xml(e.to_string()))?;
         for param in params {
             let ptag = param.name.to_ascii_lowercase();
+            validate_xml_tag_name(&ptag)?;
             writer
                 .write_event(Event::Start(BytesStart::new(ptag.as_str())))
                 .map_err(|e| VObjectError::Xml(e.to_string()))?;
@@ -792,7 +823,34 @@ fn write_structured_xml(
     Ok(())
 }
 
+fn validate_xml_vobject_token(token: &str, kind: &str) -> Result<(), VObjectError> {
+    if token.is_empty() || token.len() > 256 || !token.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return Err(VObjectError::Xml(format!(
+            "invalid {kind} name in xCal/xCard input"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_xml_tag_name(tag: &str) -> Result<(), VObjectError> {
+    let bytes = tag.as_bytes();
+    if bytes.is_empty()
+        || bytes.len() > 256
+        || !(bytes[0].is_ascii_alphabetic() || bytes[0] == b'_')
+        || !bytes
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        return Err(VObjectError::Xml(format!(
+            "cannot serialize invalid XML element name: {tag:?}"
+        )));
+    }
+    Ok(())
+}
+
 fn write_elem(writer: &mut XmlWriter<Vec<u8>>, tag: &str, content: Option<&str>) -> Result<(), VObjectError> {
+    validate_xml_tag_name(tag)?;
     match content {
         Some(text) if !text.is_empty() => {
             writer

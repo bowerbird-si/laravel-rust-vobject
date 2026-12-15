@@ -964,7 +964,8 @@ fn security_limits_enforced() {
     let start = parse_iso_zoned("2026-01-01T00:00:00Z", "UTC");
     let mut step_lim = Limits::default();
     step_lim.max_rrule_steps = 50;
-    let mut rr = RRuleIterator::from_str("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30", start, step_lim).unwrap();
+    let mut rr =
+        RRuleIterator::from_str("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30", start.clone(), step_lim).unwrap();
     assert!(matches!(
         rr.advance(),
         Err(VObjectError::LimitExceeded {
@@ -972,4 +973,46 @@ fn security_limits_enforced() {
             ..
         })
     ));
+
+    // 8. Non-ASCII UTF-8 bytes in RRULE BYDAY and vCard date/time parsers return errors without panicking.
+    assert!(
+        RRuleIterator::from_str(
+            "FREQ=MONTHLY;BYDAY=2MO,-\u{03f7}R",
+            start.clone(),
+            Limits::strict()
+        )
+        .is_err()
+    );
+    assert!(DateTimeParser::parse_vcard_datetime("+\u{00e9}\u{00e9}").is_err());
+    assert!(DateTimeParser::parse_vcard_time("-\u{00e9}\u{00e9}").is_err());
+    assert!(DateTimeParser::parse_vcard_date_and_or_time("T\u{00e9}\u{00e9}").is_err());
+
+    // 9. Cross-format token injection, nested xCard groups, host-local tz aliases, and SECONDLY/MINUTELY progress.
+    assert!(Reader::read_json(r#"["vcalendar",[["bad>name",{},"text","v"]],[]]"#).is_err());
+    assert!(Reader::read_json(r#"["vcalendar",[["summary",{"bad:param":"1"},"text","v"]],[]]"#).is_err());
+    assert!(Reader::read_xml(
+        r#"<?xml version="1.0"?><vcards xmlns="urn:ietf:params:xml:ns:vcard-4.0"><vcard><group name="a"><group name="b"><fn><text>X</text></fn></group></group></vcard></vcards>"#
+    ).is_err());
+    assert!(TimeZoneUtil::get_timezone("localtime", None, true).is_err());
+    assert!(TimeZoneUtil::get_timezone("Local", None, true).is_err());
+
+    // Non-text CRLF injection prevented in MimeDir serialization.
+    let mut injected_doc = Document::new_vcalendar();
+    injected_doc.root.add_property(Property::new(
+        "URL",
+        "https://example.test/a\r\nBEGIN:VEVENT",
+        ValueType::Uri,
+    ));
+    let ser = Writer::write(&injected_doc);
+    assert!(!ser.contains("\r\nBEGIN:VEVENT"));
+
+    // SECONDLY/MINUTELY advance monotonically instead of stalling.
+    let mut sec_it =
+        RRuleIterator::from_str("FREQ=SECONDLY;INTERVAL=30;COUNT=2", start, Limits::strict()).unwrap();
+    let t0 = sec_it.current().unwrap();
+    sec_it.advance().unwrap();
+    let t1 = sec_it.current().unwrap();
+    assert_eq!(t1.timestamp().as_second() - t0.timestamp().as_second(), 30);
+    sec_it.advance().unwrap();
+    assert!(!sec_it.valid());
 }

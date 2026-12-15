@@ -922,6 +922,11 @@ impl Property {
         }
         line.push(':');
         line.push_str(&self.raw_mime_dir_value());
+        // Defense in depth: prevent raw CR/LF in non-text values or parameters from injecting
+        // spoofed MimeDir lines when serializing cross-format (JSON/XML) or programmatic docs.
+        if line.contains(['\r', '\n']) {
+            line = line.replace('\r', "").replace('\n', "\\n");
+        }
         fold_line(&line)
     }
 

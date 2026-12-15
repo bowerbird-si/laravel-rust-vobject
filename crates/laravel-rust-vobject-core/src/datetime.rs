@@ -269,11 +269,13 @@ impl DateTimeParser {
     ///
     /// Mirrors PHP's `DateTimeParser::parseVCardDateTime`.
     pub fn parse_vcard_datetime(input: &str) -> Result<VCardDateParts, VObjectError> {
-        if let Some(parts) = parse_vcard_datetime_basic(input) {
-            return Ok(parts);
-        }
-        if let Some(parts) = parse_vcard_datetime_extended(input) {
-            return Ok(parts);
+        if input.is_ascii() {
+            if let Some(parts) = parse_vcard_datetime_basic(input) {
+                return Ok(parts);
+            }
+            if let Some(parts) = parse_vcard_datetime_extended(input) {
+                return Ok(parts);
+            }
         }
         Err(VObjectError::InvalidData(format!(
             "Invalid vCard date-time string: {input}"
@@ -284,11 +286,13 @@ impl DateTimeParser {
     ///
     /// Mirrors PHP's `DateTimeParser::parseVCardTime`.
     pub fn parse_vcard_time(input: &str) -> Result<VCardTimeParts, VObjectError> {
-        if let Some(parts) = parse_vcard_time_basic(input) {
-            return Ok(parts);
-        }
-        if let Some(parts) = parse_vcard_time_extended(input) {
-            return Ok(parts);
+        if input.is_ascii() {
+            if let Some(parts) = parse_vcard_time_basic(input) {
+                return Ok(parts);
+            }
+            if let Some(parts) = parse_vcard_time_extended(input) {
+                return Ok(parts);
+            }
         }
         Err(VObjectError::InvalidData(format!(
             "Invalid vCard time string: {input}"
@@ -299,14 +303,16 @@ impl DateTimeParser {
     ///
     /// Mirrors PHP's `DateTimeParser::parseVCardDateAndOrTime`.
     pub fn parse_vcard_date_and_or_time(input: &str) -> Result<VCardDateParts, VObjectError> {
-        if let Some(p) = parse_strict_vcard_date(input) {
-            return Ok(p);
-        }
-        if let Some(p) = parse_strict_vcard_datetime(input) {
-            return Ok(p);
-        }
-        if let Some(p) = parse_strict_vcard_time(input) {
-            return Ok(p);
+        if input.is_ascii() {
+            if let Some(p) = parse_strict_vcard_date(input) {
+                return Ok(p);
+            }
+            if let Some(p) = parse_strict_vcard_datetime(input) {
+                return Ok(p);
+            }
+            if let Some(p) = parse_strict_vcard_time(input) {
+                return Ok(p);
+            }
         }
         Err(VObjectError::InvalidData(format!(
             "Invalid vCard date-time string: {input}"

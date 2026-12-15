@@ -74,6 +74,9 @@ impl TimeZoneUtil {
 }
 
 fn lookup_iana(name: &str) -> Option<ResolvedTimeZone> {
+    if name.eq_ignore_ascii_case("local") || name.eq_ignore_ascii_case("localtime") {
+        return None;
+    }
     if name == "UTC" {
         return Some(ResolvedTimeZone {
             name: "UTC".to_owned(),
@@ -88,7 +91,11 @@ fn lookup_iana(name: &str) -> Option<ResolvedTimeZone> {
 }
 
 fn find_from_identifier(tzid: &str) -> Option<ResolvedTimeZone> {
-    if tzid.is_empty() || tzid.starts_with('(') {
+    if tzid.is_empty()
+        || tzid.starts_with('(')
+        || tzid.eq_ignore_ascii_case("local")
+        || tzid.eq_ignore_ascii_case("localtime")
+    {
         return None;
     }
 

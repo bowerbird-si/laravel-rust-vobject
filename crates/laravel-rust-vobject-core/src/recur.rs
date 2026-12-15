@@ -345,12 +345,25 @@ impl RRuleIterator {
             Frequency::Weekly => self.next_weekly()?,
             Frequency::Monthly => self.next_monthly()?,
             Frequency::Yearly => self.next_yearly()?,
-            Frequency::Secondly | Frequency::Minutely => {
-                // Match sabre/vobject 5.0.0: switch has no case for secondly/minutely.
-            }
+            Frequency::Secondly => self.next_subhourly(1),
+            Frequency::Minutely => self.next_subhourly(60),
         }
         self.counter += 1;
         Ok(())
+    }
+
+    fn next_subhourly(&mut self, unit_secs: i64) {
+        let Some(prev) = self.current_date.clone() else {
+            return;
+        };
+        let Some(delta) = self.interval.checked_mul(unit_secs) else {
+            self.current_date = None;
+            return;
+        };
+        match prev.checked_add(SignedDuration::from_secs(delta)) {
+            Ok(next) if next.year() <= self.limits.max_year => self.current_date = Some(next),
+            _ => self.current_date = None,
+        }
     }
 
     fn start_time(&self) -> Time {
@@ -677,7 +690,7 @@ impl RRuleIterator {
                 let day_offsets: Vec<u8> = if let Some(ref by_day) = self.by_day {
                     by_day
                         .iter()
-                        .filter_map(|d| day_code_to_w(&d[d.len().saturating_sub(2)..]))
+                        .filter_map(|d| split_byday(d).and_then(|(_, code)| day_code_to_w(code)))
                         .collect()
                 } else {
                     vec![1]
@@ -713,7 +726,7 @@ impl RRuleIterator {
                 let day_offsets: Vec<u8> = if let Some(ref by_day) = self.by_day {
                     by_day
                         .iter()
-                        .filter_map(|d| day_code_to_iso_n(&d[d.len().saturating_sub(2)..]))
+                        .filter_map(|d| split_byday(d).and_then(|(_, code)| day_code_to_iso_n(code)))
                         .collect()
                 } else {
                     vec![1, 2, 3, 4, 5, 6, 7]
@@ -838,7 +851,9 @@ impl RRuleIterator {
         let mut by_day_results: Vec<i8> = Vec::new();
         if let Some(ref by_day) = self.by_day {
             for spec in by_day {
-                let code = &spec[spec.len().saturating_sub(2)..];
+                let Some((prefix, code)) = split_byday(spec) else {
+                    continue;
+                };
                 let Some(target_w) = day_code_to_w(code) else {
                     continue;
                 };
@@ -850,8 +865,8 @@ impl RRuleIterator {
                         hits.push(day);
                     }
                 }
-                if spec.len() > 2 {
-                    let offset = spec[..spec.len() - 2].parse::<i32>().unwrap_or(0);
+                if !prefix.is_empty() {
+                    let offset = prefix.parse::<i32>().unwrap_or(0);
                     if offset > 0 {
                         if let Some(&d) = hits.get((offset - 1) as usize) {
                             by_day_results.push(d);
@@ -921,7 +936,7 @@ impl RRuleIterator {
             .as_deref()
             .unwrap_or(&[])
             .iter()
-            .filter_map(|s| day_code_to_w(&s[s.len().saturating_sub(2)..]))
+            .filter_map(|s| split_byday(s).and_then(|(_, code)| day_code_to_w(code)))
             .collect()
     }
 }
@@ -1337,16 +1352,27 @@ impl EventIterator {
         Ok(())
     }
 
-    /// Fast-forwards until `dt_end() > target`.
+    /// Fast-forwards until `dt_end() > target`, bounded by `max_rrule_steps`.
     pub fn fast_forward(
         &mut self,
         target: &ZonedDateTime,
         vcalendar: Option<&Component>,
     ) -> Result<(), VObjectError> {
+        let mut steps = 0usize;
         while self.valid()? {
             if let Some(end) = self.dt_end(vcalendar)?
                 && end.timestamp() <= target.timestamp()
             {
+                steps += 1;
+                if steps > self.limits.max_rrule_steps {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_rrule_steps",
+                        detail: format!(
+                            "EventIterator fast_forward exceeded {} steps",
+                            self.limits.max_rrule_steps
+                        ),
+                    });
+                }
                 self.advance(vcalendar)?;
                 continue;
             }
@@ -1700,16 +1726,20 @@ pub fn vavailability_is_in_time_range(
     Ok(cond1 && cond2)
 }
 
-fn is_valid_byday_part(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    if bytes.len() < 2 {
-        return false;
+fn split_byday(s: &str) -> Option<(&str, &str)> {
+    if !s.is_ascii() || s.len() < 2 {
+        return None;
     }
-    let code = &s[s.len() - 2..];
+    Some((&s[..s.len() - 2], &s[s.len() - 2..]))
+}
+
+fn is_valid_byday_part(s: &str) -> bool {
+    let Some((prefix, code)) = split_byday(s) else {
+        return false;
+    };
     if day_code_to_w(code).is_none() {
         return false;
     }
-    let prefix = &s[..s.len() - 2];
     if prefix.is_empty() {
         return true;
     }

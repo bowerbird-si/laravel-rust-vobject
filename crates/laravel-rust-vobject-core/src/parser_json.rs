@@ -130,6 +130,7 @@ fn parse_json_component(
         .first()
         .and_then(Value::as_str)
         .ok_or_else(|| VObjectError::Parse("jCal component missing name".to_owned()))?;
+    validate_vobject_token(name, "component")?;
     let mut comp = Component::new(name);
 
     if let Some(props) = arr.get(1).and_then(Value::as_array) {
@@ -172,6 +173,7 @@ fn parse_json_property(doc: &Document, jprop: &Value, limits: Limits) -> Result<
         .as_str()
         .ok_or_else(|| VObjectError::Parse("property name must be a string".to_owned()))?
         .to_ascii_uppercase();
+    validate_vobject_token(&prop_name_upper, "property")?;
     let params_obj = arr[1]
         .as_object()
         .ok_or_else(|| VObjectError::Parse("property parameters must be an object".to_owned()))?;
@@ -179,6 +181,7 @@ fn parse_json_property(doc: &Document, jprop: &Value, limits: Limits) -> Result<
         .as_str()
         .ok_or_else(|| VObjectError::Parse("property value type must be a string".to_owned()))?
         .to_ascii_uppercase();
+    validate_vobject_token(&value_type_str, "value type")?;
 
     if params_obj.len() > limits.max_parameters_per_property {
         return Err(VObjectError::LimitExceeded {
@@ -192,10 +195,12 @@ fn parse_json_property(doc: &Document, jprop: &Value, limits: Limits) -> Result<
     for (k, v) in params_obj {
         if k.eq_ignore_ascii_case("group") {
             if let Some(g) = v.as_str() {
+                validate_vobject_token(g, "group")?;
                 group = Some(g.to_owned());
             }
             continue;
         }
+        validate_vobject_token(k, "parameter")?;
         let values = match v {
             Value::Array(items) => items.iter().map(json_scalar_to_string).collect(),
             Value::Null => Vec::new(),
@@ -624,7 +629,7 @@ pub(crate) fn property_json_values(prop: &Property, root: &Component) -> Result<
                 .parts()
                 .into_iter()
                 .map(|s| {
-                    if s.len() == 5 && (s.starts_with('+') || s.starts_with('-')) {
+                    if s.is_ascii() && s.len() == 5 && (s.starts_with('+') || s.starts_with('-')) {
                         Value::String(format!("{}:{}", &s[..3], &s[3..]))
                     } else {
                         Value::String(s)
@@ -699,6 +704,16 @@ fn format_vcard_date_json(parts: &crate::datetime::VCardDateParts) -> String {
         s.push_str(tz);
     }
     s
+}
+
+fn validate_vobject_token(token: &str, kind: &str) -> Result<(), VObjectError> {
+    if token.is_empty() || token.len() > 256 || !token.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return Err(VObjectError::Parse(format!(
+            "invalid {kind} name in jCal/jCard input"
+        )));
+    }
+    Ok(())
 }
 
 fn json_scalar_to_string(v: &Value) -> String {
