@@ -1,0 +1,13 @@
+{
+    "name": "bowerbird-si/laravel-rust-vobject-conformance",
+    "description": "The PHP oracle for laravel-rust-vobject's conformance fixtures.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "sabre/vobject": "5.0.0"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
