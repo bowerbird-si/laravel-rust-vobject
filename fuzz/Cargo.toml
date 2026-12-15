@@ -1,0 +1,48 @@
+[package]
+name = "laravel-rust-vobject-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+jiff = { version = "1", features = ["tzdb-bundle-always"] }
+libfuzzer-sys = "0.4"
+laravel-rust-vobject-core = { path = "../crates/laravel-rust-vobject-core" }
+
+[[bin]]
+name = "fuzz_mimedir"
+path = "fuzz_targets/fuzz_mimedir.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_jcal"
+path = "fuzz_targets/fuzz_jcal.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_xcal"
+path = "fuzz_targets/fuzz_xcal.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_rrule"
+path = "fuzz_targets/fuzz_rrule.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_vcard_convert"
+path = "fuzz_targets/fuzz_vcard_convert.rs"
+test = false
+doc = false
+bench = false

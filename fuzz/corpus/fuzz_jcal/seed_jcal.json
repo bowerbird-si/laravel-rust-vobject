@@ -1,0 +1,1 @@
+["vcalendar",[["version",{},"text","2.0"],["prodid",{},"text","-//Example//Fuzz//EN"]],[["vevent",[["uid",{},"text","fuzz-jcal@example.test"],["dtstart",{},"date","2026-01-10"]],[]]]]

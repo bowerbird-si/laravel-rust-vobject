@@ -56,12 +56,12 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-vobject/blob/main/d
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-vobject` | none | — | — | 1.99 |
+| `laravel-rust-vobject` | `laravel-rust` 0.3 | 0.3.0 | 0.3.0 | 1.99 |
 | `laravel-rust-vobject-core` | none | — | — | 1.99 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-10 tests · 100 PHP fixtures (counted by `kit readme`)
+15 tests · 100 PHP fixtures · 5 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

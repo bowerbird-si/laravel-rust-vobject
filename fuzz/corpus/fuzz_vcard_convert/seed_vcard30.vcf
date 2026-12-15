@@ -1,0 +1,7 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Jane Van Placeholder
+N:Van Placeholder;Jane;;;
+TEL;TYPE=CELL,PREF:+1-555-0100
+EMAIL;TYPE=WORK:jane@example.test
+END:VCARD

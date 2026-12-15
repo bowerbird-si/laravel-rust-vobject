@@ -38,8 +38,10 @@ pub struct Limits {
     pub max_binary_decoded_bytes: usize,
 }
 
-impl Default for Limits {
-    fn default() -> Self {
+impl Limits {
+    /// Returns the default resource bounds (`10 MiB` input, `3,500` recurrences).
+    #[must_use]
+    pub const fn default_limits() -> Self {
         Self {
             max_input_bytes: 10 * 1024 * 1024,
             max_line_bytes: 64 * 1024,
@@ -56,6 +58,34 @@ impl Default for Limits {
             max_json_depth: 64,
             max_binary_decoded_bytes: 1024 * 1024,
         }
+    }
+
+    /// Returns stricter resource bounds intended for untrusted public uploads
+    /// (`1 MiB` input, `1,000` components, `5,000` properties, `500` recurrences).
+    #[must_use]
+    pub const fn strict() -> Self {
+        Self {
+            max_input_bytes: 1024 * 1024,
+            max_line_bytes: 16 * 1024,
+            max_unfolded_property_bytes: 128 * 1024,
+            max_component_depth: 8,
+            max_components: 1_000,
+            max_properties: 5_000,
+            max_parameters_per_property: 64,
+            max_recurrences: 500,
+            max_rrule_steps: 10_000,
+            min_year: 1970,
+            max_year: 2100,
+            max_xml_depth: 32,
+            max_json_depth: 32,
+            max_binary_decoded_bytes: 256 * 1024,
+        }
+    }
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self::default_limits()
     }
 }
 
