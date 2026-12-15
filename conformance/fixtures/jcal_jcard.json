@@ -18,19 +18,19 @@
                     [
                         [
                             "version",
-                            [],
+                            {},
                             "text",
                             "2.0"
                         ],
                         [
                             "prodid",
-                            [],
+                            {},
                             "text",
                             "-//Example//Test//EN"
                         ],
                         [
                             "calscale",
-                            [],
+                            {},
                             "text",
                             "GREGORIAN"
                         ]
@@ -41,13 +41,13 @@
                             [
                                 [
                                     "uid",
-                                    [],
+                                    {},
                                     "text",
                                     "evt-jcal-1@example.test"
                                 ],
                                 [
                                     "dtstamp",
-                                    [],
+                                    {},
                                     "date-time",
                                     "2026-01-15T09:00:00Z"
                                 ],
@@ -69,20 +69,20 @@
                                 ],
                                 [
                                     "summary",
-                                    [],
+                                    {},
                                     "text",
                                     "Team Sync"
                                 ],
                                 [
                                     "categories",
-                                    [],
+                                    {},
                                     "text",
                                     "work",
                                     "planning"
                                 ],
                                 [
                                     "geo",
-                                    [],
+                                    {},
                                     "float",
                                     [
                                         50.8503,
@@ -91,19 +91,19 @@
                                 ],
                                 [
                                     "priority",
-                                    [],
+                                    {},
                                     "integer",
                                     1
                                 ],
                                 [
                                     "default-alarm",
-                                    [],
+                                    {},
                                     "boolean",
                                     false
                                 ],
                                 [
                                     "rrule",
-                                    [],
+                                    {},
                                     "recur",
                                     {
                                         "freq": "WEEKLY",
@@ -117,7 +117,7 @@
                                 ],
                                 [
                                     "request-status",
-                                    [],
+                                    {},
                                     "text",
                                     [
                                         "2.0",
@@ -162,13 +162,13 @@
                     [
                         [
                             "version",
-                            [],
+                            {},
                             "text",
                             "2.0"
                         ],
                         [
                             "prodid",
-                            [],
+                            {},
                             "text",
                             "-//Example//Test//EN"
                         ]
@@ -179,25 +179,25 @@
                             [
                                 [
                                     "uid",
-                                    [],
+                                    {},
                                     "text",
                                     "evt-jcal-2@example.test"
                                 ],
                                 [
                                     "dtstart",
-                                    [],
+                                    {},
                                     "date",
                                     "2026-05-01"
                                 ],
                                 [
                                     "dtend",
-                                    [],
+                                    {},
                                     "date",
                                     "2026-05-02"
                                 ],
                                 [
                                     "created",
-                                    [],
+                                    {},
                                     "date-time",
                                     "2026-01-01T08:00:00"
                                 ]
@@ -216,25 +216,25 @@
                     [
                         [
                             "version",
-                            [],
+                            {},
                             "text",
                             "4.0"
                         ],
                         [
                             "uid",
-                            [],
+                            {},
                             "text",
                             "urn:uuid:11111111-2222-4333-8444-555555555555"
                         ],
                         [
                             "fn",
-                            [],
+                            {},
                             "text",
                             "Jane Van Placeholder"
                         ],
                         [
                             "n",
-                            [],
+                            {},
                             "text",
                             [
                                 "Van Placeholder",
@@ -283,19 +283,19 @@
                         ],
                         [
                             "bday",
-                            [],
+                            {},
                             "date-and-or-time",
                             "--04-07"
                         ],
                         [
                             "rev",
-                            [],
+                            {},
                             "timestamp",
                             "2026-01-15T09:00:00Z"
                         ],
                         [
                             "categories",
-                            [],
+                            {},
                             "text",
                             "colleagues",
                             "engineering"
@@ -314,13 +314,13 @@
                     [
                         [
                             "version",
-                            [],
+                            {},
                             "text",
                             "2.0"
                         ],
                         [
                             "prodid",
-                            [],
+                            {},
                             "text",
                             "-//Example//Test//EN"
                         ]
@@ -331,13 +331,13 @@
                             [
                                 [
                                     "uid",
-                                    [],
+                                    {},
                                     "text",
                                     "evt-rt@example.test"
                                 ],
                                 [
                                     "dtstart",
-                                    [],
+                                    {},
                                     "date",
                                     "2026-06-15"
                                 ],
@@ -351,7 +351,7 @@
                                 ],
                                 [
                                     "rrule",
-                                    [],
+                                    {},
                                     "recur",
                                     {
                                         "freq": "MONTHLY",
@@ -361,7 +361,7 @@
                                 ],
                                 [
                                     "freebusy",
-                                    [],
+                                    {},
                                     "period",
                                     [
                                         "2026-06-15T09:00:00Z",
@@ -385,19 +385,19 @@
                     [
                         [
                             "version",
-                            [],
+                            {},
                             "text",
                             "4.0"
                         ],
                         [
                             "fn",
-                            [],
+                            {},
                             "text",
                             "Alex Example"
                         ],
                         [
                             "n",
-                            [],
+                            {},
                             "text",
                             [
                                 "Example",
@@ -421,7 +421,7 @@
                         ],
                         [
                             "bday",
-                            [],
+                            {},
                             "text",
                             "circa 1990"
                         ]

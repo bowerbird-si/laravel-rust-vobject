@@ -69,7 +69,11 @@ function normalizeDynamic(string $serialized, bool $normalizeDtstamp = false, bo
 
 function formatDt(\DateTimeInterface $dt): string
 {
-    return $dt->format('Y-m-d\TH:i:sP') . '[' . $dt->getTimezone()->getName() . ']';
+    $tzName = $dt->getTimezone()->getName();
+    if ($tzName === 'Z') {
+        $tzName = 'UTC';
+    }
+    return $dt->format('Y-m-d\TH:i:sP') . '[' . $tzName . ']';
 }
 
 function runCase(array $case): array
@@ -204,7 +208,7 @@ function runCase(array $case): array
         case 'mimedir_to_json': {
             $doc = Reader::read(decodeInput($case));
             return [
-                'json' => json_decode(Writer::writeJson($doc), true, 512, JSON_THROW_ON_ERROR),
+                'json' => json_decode(Writer::writeJson($doc), false, 512, JSON_THROW_ON_ERROR),
             ];
         }
 
@@ -213,7 +217,7 @@ function runCase(array $case): array
             return [
                 'document_type' => $doc->getDocumentType(),
                 'serialized' => Writer::write($doc),
-                'json' => json_decode(Writer::writeJson($doc), true, 512, JSON_THROW_ON_ERROR),
+                'json' => json_decode(Writer::writeJson($doc), false, 512, JSON_THROW_ON_ERROR),
             ];
         }
 
