@@ -1,10 +1,10 @@
 [package]
 name = "laravel-rust-vobject"
-description = "Rust port of sabre/vobject: iCalendar, vCard, jCal/jCard, and xCal/xCard parsing, validation, and recurrence expansion. Community package, not affiliated with Laravel."
+description = "Rust port of sabre/vobject: iCalendar, vCard, jCal/jCard, and xCal/xCard parsing, validation, and recurrence expansion for Laravel for Rust. Community package, not affiliated with Laravel."
 documentation = "https://docs.rs/laravel-rust-vobject"
 readme = "README.md"
-keywords = ["laravel", "vobject", "sabre"]
-categories = ["web-programming"]
+keywords = ["laravel", "vobject", "icalendar", "vcard", "sabre"]
+categories = ["web-programming", "date-and-time"]
 include = ["src/**", "examples/**", "README.md", "LICENSE", "NOTICE", "LICENSES/**", "Cargo.toml"]
 version.workspace = true
 edition.workspace = true

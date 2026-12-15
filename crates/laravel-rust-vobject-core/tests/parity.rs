@@ -1,0 +1,975 @@
+//! PHP parity conformance tests against the committed fixtures in `conformance/fixtures/`.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::PathBuf;
+
+use jiff::ZonedDateTime;
+use jiff::tz::TimeZone;
+use laravel_rust_vobject_core::*;
+use serde_json::{Map, Value, json};
+
+fn conformance_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("conformance")
+}
+
+fn load_group(group: &str) -> (Vec<Value>, Map<String, Value>) {
+    let cases_path = conformance_dir().join("cases").join(format!("{group}.json"));
+    let fixtures_path = conformance_dir().join("fixtures").join(format!("{group}.json"));
+    let cases_json: Value = serde_json::from_str(&std::fs::read_to_string(&cases_path).unwrap()).unwrap();
+    let fixtures_json: Value =
+        serde_json::from_str(&std::fs::read_to_string(&fixtures_path).unwrap()).unwrap();
+    let cases = cases_json["cases"].as_array().unwrap().clone();
+    let fixtures = fixtures_json["cases"].as_object().unwrap().clone();
+    (cases, fixtures)
+}
+
+fn decode_hex(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+fn encode_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn decode_case_input(case: &Value) -> Vec<u8> {
+    if let Some(hex) = case.get("input_hex").and_then(Value::as_str) {
+        return decode_hex(hex);
+    }
+    let mut bytes = Vec::new();
+    if case
+        .get("input_utf8_bom")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
+        bytes.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    }
+    if let Some(s) = case.get("input").and_then(Value::as_str) {
+        bytes.extend_from_slice(s.as_bytes());
+    }
+    bytes
+}
+
+fn normalize_dynamic(s: &str, norm_dtstamp: bool, norm_uid: bool) -> String {
+    let mut out = String::with_capacity(s.len());
+    for line in s.split_inclusive("\r\n") {
+        if norm_dtstamp
+            && line.starts_with("DTSTAMP:")
+            && line.len() == "DTSTAMP:20260101T000000Z\r\n".len()
+            && line.ends_with("Z\r\n")
+        {
+            out.push_str("DTSTAMP:<DYNAMIC_DTSTAMP>\r\n");
+            continue;
+        }
+        if norm_uid && let Some(rest) = line.strip_prefix("UID:") {
+            let trimmed = rest.trim_end_matches("\r\n");
+            let stripped = trimmed.strip_prefix("sabre-vobject-").unwrap_or(trimmed);
+            if validate_uuid(stripped) {
+                out.push_str("UID:<DYNAMIC_UID>\r\n");
+                continue;
+            }
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+fn format_dt_php(dt: &ZonedDateTime) -> String {
+    let off = dt.offset().seconds();
+    let sign = if off >= 0 { '+' } else { '-' };
+    let abs = off.abs();
+    let h = abs / 3600;
+    let m = (abs % 3600) / 60;
+    let tz_name = if dt.time_zone() == &TimeZone::UTC {
+        "UTC"
+    } else {
+        dt.time_zone().iana_name().unwrap_or("UTC")
+    };
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{sign}{h:02}:{m:02}[{tz_name}]",
+        dt.year(),
+        dt.month(),
+        dt.day(),
+        dt.hour(),
+        dt.minute(),
+        dt.second()
+    )
+}
+
+fn parse_iso_zoned(s: &str, tz_name: &str) -> ZonedDateTime {
+    let tz = TimeZoneUtil::get_timezone(tz_name, None, true).unwrap().zone;
+    if let Some(stripped) = s.strip_suffix('Z') {
+        let civil: jiff::civil::DateTime = stripped.parse().unwrap();
+        civil.to_zoned_datetime(TimeZone::UTC).unwrap()
+    } else {
+        let civil: jiff::civil::DateTime = s.parse().unwrap();
+        civil.to_zoned_datetime(tz).unwrap()
+    }
+}
+
+fn run_case(case: &Value) -> Value {
+    let op = case["op"].as_str().unwrap();
+    match op {
+        "read_serialize" => {
+            let input = decode_case_input(case);
+            let opts =
+                ReadOptions::from_bits(case.get("options").and_then(Value::as_u64).unwrap_or(0) as u32);
+            let doc = Reader::read(&input, opts, Charset::Utf8).unwrap();
+            json!({
+                "document_type": doc.document_type().code(),
+                "serialized": Writer::write(&doc),
+            })
+        }
+        "read_serialize_inspect" => {
+            let input = decode_case_input(case);
+            let opts =
+                ReadOptions::from_bits(case.get("options").and_then(Value::as_u64).unwrap_or(0) as u32);
+            let doc = Reader::read(&input, opts, Charset::Utf8).unwrap();
+            let target = match case.get("inspect_component").and_then(Value::as_str) {
+                Some(c) => doc.root.first_component(c).unwrap(),
+                None => &doc.root,
+            };
+            let prop = target
+                .first_property(case["inspect_property"].as_str().unwrap())
+                .unwrap();
+            let mut params = Map::new();
+            for p in &prop.parameters {
+                params.insert(
+                    p.name.clone(),
+                    json!({
+                        "value": p.value(),
+                        "parts": p.parts(),
+                        "no_name": p.no_name,
+                    }),
+                );
+            }
+            json!({
+                "document_type": doc.document_type().code(),
+                "serialized": Writer::write(&doc),
+                "property_value": prop.value_string(),
+                "property_parts": prop.parts(),
+                "property_value_type": prop.value_type_name(),
+                "parameters": params,
+            })
+        }
+        "select_test" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let mut select_map = Map::new();
+            for q in case["queries"].as_array().unwrap() {
+                let qs = q.as_str().unwrap();
+                let matches: Vec<Value> = doc
+                    .root
+                    .select_properties(qs)
+                    .into_iter()
+                    .map(|p| {
+                        let prefix = p.group.as_deref().map(|g| format!("{g}.")).unwrap_or_default();
+                        Value::String(format!("{prefix}{}:{}", p.name, p.value_string()))
+                    })
+                    .collect();
+                select_map.insert(qs.to_owned(), Value::Array(matches));
+            }
+            json!({
+                "serialized": Writer::write(&doc),
+                "select": select_map,
+            })
+        }
+        "read_error" => {
+            let opts =
+                ReadOptions::from_bits(case.get("options").and_then(Value::as_u64).unwrap_or(0) as u32);
+            let err = Reader::read(decode_case_input(case), opts, Charset::Utf8).is_err();
+            json!({ "error": err })
+        }
+        "unescape_value" => {
+            let input = case["input"].as_str().unwrap();
+            let delim = case["delimiter"].as_str().unwrap();
+            if delim.is_empty() {
+                json!({ "result": unescape_value_single(input) })
+            } else {
+                let ch = delim.chars().next().unwrap();
+                json!({ "result": unescape_value_parts(input, ch) })
+            }
+        }
+        "inspect_value_types" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let ev = doc.root.first_component("VEVENT").unwrap();
+            let mut out = Vec::new();
+            for child in ev.children() {
+                let Child::Property(p) = child else { continue };
+                let mut entry = Map::new();
+                entry.insert("name".to_owned(), json!(p.name));
+                entry.insert("value_type".to_owned(), json!(p.value_type_name()));
+                entry.insert("raw".to_owned(), json!(p.raw_mime_dir_value()));
+                if p.name == "ATTACH" {
+                    entry.insert("value".to_owned(), json!("<binary>"));
+                    entry.insert("binary_hex".to_owned(), json!(encode_hex(p.as_binary().unwrap())));
+                } else if p.value_type == ValueType::Boolean {
+                    let b = matches!(p.value, PropertyValue::Boolean(true));
+                    entry.insert("value".to_owned(), json!(b));
+                } else if p.value_type == ValueType::Integer {
+                    if let PropertyValue::Integer(n) = p.value {
+                        entry.insert("value".to_owned(), json!(n));
+                    } else {
+                        entry.insert("value".to_owned(), json!(p.value_string()));
+                    }
+                } else {
+                    entry.insert("value".to_owned(), json!(p.value_string()));
+                }
+                if p.name == "ORGANIZER" {
+                    entry.insert("normalized".to_owned(), json!(p.normalized_cal_address()));
+                }
+                if p.name == "RRULE" {
+                    let mut rmap = Map::new();
+                    for (k, vs) in p.as_recur_parts().unwrap() {
+                        if vs.len() == 1 {
+                            rmap.insert(k.clone(), json!(vs[0]));
+                        } else {
+                            rmap.insert(k.clone(), json!(vs));
+                        }
+                    }
+                    entry.insert("parts".to_owned(), Value::Object(rmap));
+                }
+                out.push(Value::Object(entry));
+            }
+            json!({
+                "event_props": out,
+                "serialized": Writer::write(&doc),
+            })
+        }
+        "inspect_vcard_types" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let mut props = Vec::new();
+            for child in doc.root.children() {
+                let Child::Property(p) = child else { continue };
+                props.push(json!({
+                    "name": p.name,
+                    "value_type": p.value_type_name(),
+                    "raw": p.raw_mime_dir_value(),
+                }));
+            }
+            json!({
+                "document_type": doc.document_type().code(),
+                "props": props,
+                "serialized": Writer::write(&doc),
+            })
+        }
+        "guess_param_names" => {
+            let mut map = Map::new();
+            for v in case["values"].as_array().unwrap() {
+                let vs = v.as_str().unwrap();
+                map.insert(vs.to_owned(), json!(Parameter::guess_parameter_name_by_value(vs)));
+            }
+            json!({ "guessed": map })
+        }
+        "mimedir_to_json" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            json!({ "json": Writer::to_json_value(&doc).unwrap() })
+        }
+        "json_to_mimedir" => {
+            let doc = Reader::read_json(case["input"].as_str().unwrap()).unwrap();
+            json!({
+                "document_type": doc.document_type().code(),
+                "serialized": Writer::write(&doc),
+                "json": Writer::to_json_value(&doc).unwrap(),
+            })
+        }
+        "json_read_error" => {
+            let err = Reader::read_json(case["input"].as_str().unwrap()).is_err();
+            json!({ "error": err })
+        }
+        "mimedir_to_xml" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            json!({ "xml": Writer::write_xml(&doc).unwrap() })
+        }
+        "xml_to_mimedir" => {
+            let doc = Reader::read_xml(case["input"].as_str().unwrap()).unwrap();
+            json!({
+                "document_type": doc.document_type().code(),
+                "serialized": Writer::write(&doc),
+            })
+        }
+        "xml_read_error" => {
+            let err = Reader::read_xml(case["input"].as_str().unwrap()).is_err();
+            json!({ "error": err })
+        }
+        "validate" => {
+            let read_opts =
+                ReadOptions::from_bits(case.get("read_options").and_then(Value::as_u64).unwrap_or(0) as u32);
+            let val_opts = ValidateOptions::from_bits(case["options"].as_u64().unwrap() as u32);
+            let mut doc = Reader::read(decode_case_input(case), read_opts, Charset::Utf8).unwrap();
+            let msgs = doc.validate(val_opts);
+            let warnings: Vec<Value> = msgs
+                .into_iter()
+                .map(|m| {
+                    json!({
+                        "level": m.level,
+                        "message": m.message,
+                        "node_name": m.node_name,
+                    })
+                })
+                .collect();
+            let is_repair = val_opts.contains(ValidateOptions::REPAIR);
+            json!({
+                "warnings": warnings,
+                "serialized": normalize_dynamic(&Writer::write(&doc), is_repair, is_repair),
+            })
+        }
+        "vcard_convert" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let target = DocumentType::from_code(case["target"].as_u64().unwrap() as u8).unwrap();
+            let conv = doc.convert(target).unwrap();
+            json!({
+                "document_type": conv.document_type().code(),
+                "serialized": Writer::write(&conv),
+            })
+        }
+        "vcard_convert_error" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let target = DocumentType::from_code(case["target"].as_u64().unwrap() as u8).unwrap();
+            json!({ "error": doc.convert(target).is_err() })
+        }
+        "vcard_lookup" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let mut pref = Map::new();
+            for p in case["preferred"].as_array().unwrap() {
+                let ps = p.as_str().unwrap();
+                pref.insert(
+                    ps.to_owned(),
+                    doc.preferred(ps).map_or(Value::Null, |n| json!(n.value_string())),
+                );
+            }
+            let mut by_type = Map::new();
+            for pair in case["by_type"].as_array().unwrap() {
+                let p = pair[0].as_str().unwrap();
+                let t = pair[1].as_str().unwrap();
+                by_type.insert(
+                    format!("{p}:{t}"),
+                    doc.get_by_type(p, t)
+                        .map_or(Value::Null, |n| json!(n.value_string())),
+                );
+            }
+            let mut by_types = Map::new();
+            for pair in case["by_types"].as_array().unwrap() {
+                let p = pair[0].as_str().unwrap();
+                let ts: Vec<&str> = pair[1]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|x| x.as_str().unwrap())
+                    .collect();
+                by_types.insert(
+                    format!("{p}:{}", ts.join(",")),
+                    doc.get_by_types(p, &ts)
+                        .map_or(Value::Null, |n| json!(n.value_string())),
+                );
+            }
+            json!({
+                "preferred": pref,
+                "by_type": by_type,
+                "by_types": by_types,
+            })
+        }
+        "dt_parse_datetime" => {
+            let tz = case["tz"]
+                .as_str()
+                .map(|s| TimeZoneUtil::get_timezone(s, None, true).unwrap().zone);
+            let dt = DateTimeParser::parse_datetime(case["input"].as_str().unwrap(), tz.as_ref()).unwrap();
+            json!({ "formatted": format_dt_php(&dt), "timestamp": dt.timestamp().as_second() })
+        }
+        "dt_parse_date" => {
+            let tz = case["tz"]
+                .as_str()
+                .map(|s| TimeZoneUtil::get_timezone(s, None, true).unwrap().zone);
+            let dt = DateTimeParser::parse_date(case["input"].as_str().unwrap(), tz.as_ref()).unwrap();
+            json!({ "formatted": format_dt_php(&dt), "timestamp": dt.timestamp().as_second() })
+        }
+        "dt_parse_duration" => {
+            let input = case["input"].as_str().unwrap();
+            let d = DateTimeParser::parse_duration(input).unwrap();
+            let s = DateTimeParser::parse_duration_as_string(input).unwrap();
+            json!({
+                "days": d.days,
+                "hours": d.hours,
+                "minutes": d.minutes,
+                "seconds": d.seconds,
+                "invert": d.invert,
+                "as_string": s,
+            })
+        }
+        "dt_parse_error" => {
+            let input = case["input"].as_str().unwrap();
+            let res = DateTimeParser::parse_datetime(input, None);
+            json!({ "error": res.is_err() })
+        }
+        "dt_parse_vcard_datetime" => {
+            let mut out = Map::new();
+            for inp in case["inputs"].as_array().unwrap() {
+                let s = inp.as_str().unwrap();
+                let p = DateTimeParser::parse_vcard_datetime(s).unwrap();
+                out.insert(
+                    s.to_owned(),
+                    json!({
+                        "year": p.year, "month": p.month, "date": p.date,
+                        "hour": p.hour, "minute": p.minute, "second": p.second,
+                        "timezone": p.timezone,
+                    }),
+                );
+            }
+            json!({ "parsed": out })
+        }
+        "dt_parse_vcard_time" => {
+            let mut out = Map::new();
+            for inp in case["inputs"].as_array().unwrap() {
+                let s = inp.as_str().unwrap();
+                let p = DateTimeParser::parse_vcard_time(s).unwrap();
+                out.insert(
+                    s.to_owned(),
+                    json!({
+                        "hour": p.hour, "minute": p.minute, "second": p.second,
+                        "timezone": p.timezone,
+                    }),
+                );
+            }
+            json!({ "parsed": out })
+        }
+        "dt_parse_vcard_date_and_or_time" => {
+            let mut out = Map::new();
+            for inp in case["inputs"].as_array().unwrap() {
+                let s = inp.as_str().unwrap();
+                let p = DateTimeParser::parse_vcard_date_and_or_time(s).unwrap();
+                out.insert(
+                    s.to_owned(),
+                    json!({
+                        "year": p.year, "month": p.month, "date": p.date,
+                        "hour": p.hour, "minute": p.minute, "second": p.second,
+                        "timezone": p.timezone,
+                    }),
+                );
+            }
+            json!({ "parsed": out })
+        }
+        "tz_resolve" => {
+            let mut out = Map::new();
+            for c in case["cases"].as_array().unwrap() {
+                let tzid = c["tzid"].as_str().unwrap();
+                let fail = c["fail"].as_bool().unwrap();
+                let res = TimeZoneUtil::get_timezone(tzid, None, fail).unwrap();
+                out.insert(tzid.to_owned(), json!(res.name));
+            }
+            json!({ "resolved": out })
+        }
+        "tz_resolve_vcal" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let mut out = Map::new();
+            for tzid in case["tzids"].as_array().unwrap() {
+                let t = tzid.as_str().unwrap();
+                let res = TimeZoneUtil::get_timezone(t, Some(&doc.root), true).unwrap();
+                out.insert(t.to_owned(), json!(res.name));
+            }
+            json!({ "resolved": out })
+        }
+        "tz_resolve_error" => {
+            let err = TimeZoneUtil::get_timezone(case["tzid"].as_str().unwrap(), None, true).is_err();
+            json!({ "error": err })
+        }
+        "rrule_iter" => {
+            let tz_name = case["tz"].as_str().unwrap();
+            let start = parse_iso_zoned(case["start"].as_str().unwrap(), tz_name);
+            let mut it =
+                RRuleIterator::from_str(case["rrule"].as_str().unwrap(), start, Limits::default()).unwrap();
+            if let Some(ff) = case.get("fast_forward").and_then(Value::as_str) {
+                it.fast_forward(&parse_iso_zoned(ff, tz_name)).unwrap();
+            }
+            let limit = case["limit"].as_u64().unwrap() as usize;
+            let mut dates = Vec::new();
+            while it.valid() && dates.len() < limit {
+                dates.push(format_dt_php(&it.current().unwrap()));
+                it.advance().unwrap();
+            }
+            json!({
+                "is_infinite": it.is_infinite(),
+                "occurrences": dates,
+            })
+        }
+        "rrule_errors" => {
+            let start = parse_iso_zoned("2026-01-01T00:00:00Z", "UTC");
+            let mut out = Map::new();
+            for rr in case["rrules"].as_array().unwrap() {
+                let s = rr.as_str().unwrap();
+                let is_err = RRuleIterator::from_str(s, start.clone(), Limits::default()).is_err();
+                out.insert(s.to_owned(), json!(is_err));
+            }
+            json!({ "errors": out })
+        }
+        "rdate_iter" => {
+            let tz_name = case["tz"].as_str().unwrap();
+            let start = parse_iso_zoned(case["start"].as_str().unwrap(), tz_name);
+            let rdates: Vec<String> = case["rdates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| x.as_str().unwrap().to_owned())
+                .collect();
+            let mut it = RDateIterator::new(rdates, start);
+            let mut all = Vec::new();
+            while it.valid() {
+                all.push(format_dt_php(&it.current().unwrap()));
+                it.advance().unwrap();
+            }
+            it.rewind();
+            it.fast_forward(&parse_iso_zoned(case["fast_forward"].as_str().unwrap(), tz_name))
+                .unwrap();
+            let mut after_ff = Vec::new();
+            while it.valid() {
+                after_ff.push(format_dt_php(&it.current().unwrap()));
+                it.advance().unwrap();
+            }
+            json!({
+                "is_infinite": it.is_infinite(),
+                "all": all,
+                "after_fast_forward": after_ff,
+            })
+        }
+        "event_iter" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let tz = TimeZoneUtil::get_timezone(case["tz"].as_str().unwrap(), None, true)
+                .unwrap()
+                .zone;
+            let mut it = EventIterator::from_calendar(
+                &doc,
+                case["uid"].as_str().unwrap(),
+                Some(&tz),
+                Limits::default(),
+            )
+            .unwrap();
+            let limit = case["limit"].as_u64().unwrap() as usize;
+            let mut items = Vec::new();
+            while it.valid().unwrap() && items.len() < limit {
+                let ev = it.event_object(Some(&doc.root)).unwrap();
+                items.push(json!({
+                    "start": format_dt_php(&it.dt_start().unwrap()),
+                    "end": format_dt_php(&it.dt_end(Some(&doc.root)).unwrap().unwrap()),
+                    "summary": ev.first_property("SUMMARY").map(Property::value_string).unwrap_or_default(),
+                    "recurrence_id": ev.first_property("RECURRENCE-ID").map(Property::value_string),
+                }));
+                it.advance(Some(&doc.root)).unwrap();
+            }
+            json!({
+                "is_infinite": it.is_infinite(),
+                "instances": items,
+            })
+        }
+        "event_iter_error" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let err =
+                EventIterator::from_calendar(&doc, case["uid"].as_str().unwrap(), None, Limits::default())
+                    .is_err();
+            json!({ "error": err })
+        }
+        "vcalendar_expand" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let tz_name = case["tz"].as_str().unwrap();
+            let tz = TimeZoneUtil::get_timezone(tz_name, None, true).unwrap().zone;
+            let start = parse_iso_zoned(case["start"].as_str().unwrap(), tz_name);
+            let end = parse_iso_zoned(case["end"].as_str().unwrap(), tz_name);
+            let expanded = doc.expand(&start, &end, Some(&tz), Limits::default()).unwrap();
+            json!({ "serialized": Writer::write(&expanded) })
+        }
+        "component_queries" => {
+            let doc = Reader::read(decode_case_input(case), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let start = parse_iso_zoned(case["range_start"].as_str().unwrap(), "UTC");
+            let end = parse_iso_zoned(case["range_end"].as_str().unwrap(), "UTC");
+            let base_names: Vec<String> = doc
+                .get_base_components(None)
+                .into_iter()
+                .map(|c| {
+                    format!(
+                        "{}:{}",
+                        c.name,
+                        c.first_property("UID")
+                            .map(Property::value_string)
+                            .unwrap_or_default()
+                    )
+                })
+                .collect();
+            let by_uid_count = doc.get_by_uid("q-evt@example.test").len();
+            let vevent = doc.get_base_component(Some("VEVENT")).unwrap();
+            let valarm = vevent.first_component("VALARM").unwrap();
+            let vtodo = doc.get_base_component(Some("VTODO")).unwrap();
+            let vjournal = doc.get_base_component(Some("VJOURNAL")).unwrap();
+            let vfb = doc.get_base_component(Some("VFREEBUSY")).unwrap();
+            let vavail = doc.get_base_component(Some("VAVAILABILITY")).unwrap();
+            let avail = vavail.first_component("AVAILABLE").unwrap();
+            let (va_s, va_e) = vavail.effective_start_end(Some(&doc.root)).unwrap();
+            let (a_s, a_e) = avail.effective_start_end(Some(&doc.root)).unwrap();
+            json!({
+                "base_components": base_names,
+                "by_uid_count": by_uid_count,
+                "vevent_in_range": vevent_is_in_time_range(vevent, Some(&doc.root), &start, &end, Limits::default()).unwrap(),
+                "valarm_trigger": format_dt_php(&valarm.effective_trigger_time(Some(vevent), Some(&doc.root)).unwrap()),
+                "valarm_in_range": valarm_is_in_time_range(valarm, Some(vevent), Some(&doc.root), &start, &end, Limits::default()).unwrap(),
+                "vtodo_in_range": vtodo_is_in_time_range(vtodo, Some(&doc.root), &start, &end).unwrap(),
+                "vjournal_in_range": vjournal_is_in_time_range(vjournal, Some(&doc.root), &start, &end).unwrap(),
+                "vfb_free_busy_slot": vfb.is_free(&parse_iso_zoned("2026-01-10T10:00:00Z", "UTC"), &parse_iso_zoned("2026-01-10T11:00:00Z", "UTC")).unwrap(),
+                "vfb_free_open_slot": vfb.is_free(&parse_iso_zoned("2026-01-10T13:00:00Z", "UTC"), &parse_iso_zoned("2026-01-10T14:00:00Z", "UTC")).unwrap(),
+                "vavail_in_range": vavailability_is_in_time_range(vavail, Some(&doc.root), &start, &end).unwrap(),
+                "vavail_effective": [format_dt_php(&va_s.unwrap()), format_dt_php(&va_e.unwrap())],
+                "avail_effective": [format_dt_php(&a_s.unwrap()), format_dt_php(&a_e.unwrap())],
+            })
+        }
+        "freebusy_data" => {
+            let mut fb = FreeBusyData::new(case["start"].as_i64().unwrap(), case["end"].as_i64().unwrap());
+            for add in case["adds"].as_array().unwrap() {
+                fb.add(
+                    add[0].as_i64().unwrap(),
+                    add[1].as_i64().unwrap(),
+                    add[2].as_str().unwrap(),
+                );
+            }
+            let data: Vec<Value> = fb
+                .data()
+                .iter()
+                .map(|s| json!({ "start": s.start, "end": s.end, "type": s.fb_type }))
+                .collect();
+            json!({ "data": data })
+        }
+        "freebusy_generate" => {
+            let tz_name = case["tz"].as_str().unwrap();
+            let tz = TimeZoneUtil::get_timezone(tz_name, None, true).unwrap().zone;
+            let start = parse_iso_zoned(case["start"].as_str().unwrap(), tz_name);
+            let end = parse_iso_zoned(case["end"].as_str().unwrap(), tz_name);
+            let objs: Vec<Document> = case["objects"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|o| Reader::read(o.as_str().unwrap(), ReadOptions::NONE, Charset::Utf8).unwrap())
+                .collect();
+            let mut generator =
+                FreeBusyGenerator::new(Some(start), Some(end), objs, Some(tz), Limits::default()).unwrap();
+            if let Some(va) = case.get("vavailability").and_then(Value::as_str) {
+                generator.set_vavailability(Reader::read(va, ReadOptions::NONE, Charset::Utf8).unwrap());
+            }
+            let res = generator.get_result().unwrap();
+            json!({ "serialized": normalize_dynamic(&Writer::write(&res), true, false) })
+        }
+        "birthday_generate" => {
+            let cards: Vec<Document> = case["cards"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| Reader::read(c.as_str().unwrap(), ReadOptions::NONE, Charset::Utf8).unwrap())
+                .collect();
+            let mut generator = BirthdayCalendarGenerator::new(cards);
+            if let Some(fmt) = case.get("format").and_then(Value::as_str) {
+                generator.set_format(fmt);
+            }
+            let res = generator.get_result().unwrap();
+            json!({ "serialized": normalize_dynamic(&Writer::write(&res), true, true) })
+        }
+        "split_ical" => {
+            let mut sp = ICalendarSplitter::new(
+                case["input"].as_str().unwrap().as_bytes(),
+                ReadOptions::NONE,
+                Limits::default(),
+            )
+            .unwrap();
+            let mut parts = Vec::new();
+            while let Some(doc) = sp.next_document() {
+                parts.push(Writer::write(&doc));
+            }
+            json!({ "parts": parts })
+        }
+        "split_vcard" => {
+            let mut sp = VCardSplitter::new(
+                case["input"].as_str().unwrap().as_bytes(),
+                ReadOptions::NONE,
+                Limits::default(),
+            );
+            let mut parts = Vec::new();
+            while let Some(doc) = sp.next_document().unwrap() {
+                parts.push(Writer::write(&doc));
+            }
+            json!({ "parts": parts })
+        }
+        "string_uuid" => {
+            let mut utf8 = Map::new();
+            for h in case["utf8_hex_inputs"].as_array().unwrap() {
+                let hs = h.as_str().unwrap();
+                let raw = decode_hex(hs);
+                utf8.insert(
+                    hs.to_owned(),
+                    json!({
+                        "is_utf8": is_utf8(&raw),
+                        "converted": convert_to_utf8(&raw),
+                    }),
+                );
+            }
+            let mut uuids = Map::new();
+            for u in case["uuids"].as_array().unwrap() {
+                let us = u.as_str().unwrap();
+                uuids.insert(us.to_owned(), json!(validate_uuid(us)));
+            }
+            json!({ "utf8": utf8, "uuids": uuids })
+        }
+        "itip_parse_event" => {
+            let broker = Broker::new();
+            let new_cal = case["new_calendar"]
+                .as_str()
+                .map(|s| Reader::read(s, ReadOptions::NONE, Charset::Utf8).unwrap());
+            let old_cal = case["old_calendar"]
+                .as_str()
+                .map(|s| Reader::read(s, ReadOptions::NONE, Charset::Utf8).unwrap());
+            let msgs = broker
+                .parse_event(
+                    new_cal.as_ref(),
+                    &[case["user"].as_str().unwrap()],
+                    old_cal.as_ref(),
+                )
+                .unwrap();
+            let out: Vec<Value> = msgs
+                .into_iter()
+                .map(|m| {
+                    json!({
+                        "uid": m.uid,
+                        "component": m.component,
+                        "method": m.method,
+                        "sequence": m.sequence,
+                        "sender": m.sender,
+                        "sender_name": m.sender_name,
+                        "recipient": m.recipient,
+                        "recipient_name": m.recipient_name,
+                        "significant_change": m.significant_change,
+                        "serialized": normalize_dynamic(&Writer::write(&m.message), true, false),
+                    })
+                })
+                .collect();
+            json!({ "messages": out })
+        }
+        "itip_process_message" => {
+            let broker = Broker::new();
+            let invite =
+                Reader::read(case["invite"].as_str().unwrap(), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let reply =
+                Reader::read(case["reply"].as_str().unwrap(), ReadOptions::NONE, Charset::Utf8).unwrap();
+            let org = case["organizer"].as_str().unwrap().to_owned();
+            let att = case["attendee"].as_str().unwrap().to_owned();
+
+            let req_msg = ITipMessage {
+                uid: "itip-proc@example.test".to_owned(),
+                component: "VEVENT".to_owned(),
+                method: Some("REQUEST".to_owned()),
+                sequence: Some(1),
+                sender: org.clone(),
+                sender_name: None,
+                recipient: att.clone(),
+                recipient_name: None,
+                schedule_status: Some("1.2;Delivered".to_owned()),
+                message: invite,
+                significant_change: true,
+            };
+            let after_req = broker.process_message(&req_msg, None).unwrap().unwrap();
+
+            let rep_msg = ITipMessage {
+                uid: "itip-proc@example.test".to_owned(),
+                component: "VEVENT".to_owned(),
+                method: Some("REPLY".to_owned()),
+                sequence: Some(1),
+                sender: att.clone(),
+                sender_name: None,
+                recipient: org.clone(),
+                recipient_name: None,
+                schedule_status: None,
+                message: reply,
+                significant_change: true,
+            };
+            let after_rep = broker
+                .process_message(&rep_msg, Some(after_req.clone()))
+                .unwrap()
+                .unwrap();
+
+            let cancel_msg = ITipMessage {
+                uid: "itip-proc@example.test".to_owned(),
+                component: "VEVENT".to_owned(),
+                method: Some("CANCEL".to_owned()),
+                sequence: Some(2),
+                sender: org,
+                sender_name: None,
+                recipient: att,
+                recipient_name: None,
+                schedule_status: None,
+                message: Document::new_vcalendar(),
+                significant_change: true,
+            };
+            let after_cancel = broker
+                .process_message(&cancel_msg, Some(after_req.clone()))
+                .unwrap()
+                .unwrap();
+
+            json!({
+                "schedule_status_code": req_msg.schedule_status_code(),
+                "after_request": Writer::write(&after_req),
+                "after_reply": Writer::write(&after_rep),
+                "after_cancel": Writer::write(&after_cancel),
+            })
+        }
+        other => panic!("unhandled op {other}"),
+    }
+}
+
+fn assert_group(group: &str) {
+    let (cases, fixtures) = load_group(group);
+    assert!(!cases.is_empty());
+    for case in cases {
+        let id = case["id"].as_str().unwrap();
+        let expected = &fixtures[id]["expected"];
+        let actual = run_case(&case);
+        // For error cases, compare the boolean `error` field (Rust uses typed VObjectError
+        // rather than PHP class names).
+        if expected.get("error").and_then(Value::as_bool) == Some(true) {
+            assert_eq!(
+                actual.get("error").and_then(Value::as_bool),
+                Some(true),
+                "case {id} should have errored"
+            );
+        } else {
+            assert_eq!(
+                actual, *expected,
+                "parity mismatch in group '{group}', case '{id}'"
+            );
+        }
+    }
+}
+
+#[test]
+fn parity_mimedir() {
+    assert_group("mimedir");
+}
+
+#[test]
+fn parity_jcal_jcard() {
+    assert_group("jcal_jcard");
+}
+
+#[test]
+fn parity_xcal_xcard() {
+    assert_group("xcal_xcard");
+}
+
+#[test]
+fn parity_validate() {
+    assert_group("validate");
+}
+
+#[test]
+fn parity_vcard_convert() {
+    assert_group("vcard_convert");
+}
+
+#[test]
+fn parity_datetime_tz() {
+    assert_group("datetime_tz");
+}
+
+#[test]
+fn parity_recur() {
+    assert_group("recur");
+}
+
+#[test]
+fn parity_generators_splitters_itip() {
+    assert_group("generators_splitters_itip");
+}
+
+#[test]
+fn security_limits_enforced() {
+    // 1. Oversized input rejected.
+    let mut tiny = Limits::default();
+    tiny.max_input_bytes = 32;
+    let big = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Jane Van Placeholder\r\nEND:VCARD\r\n";
+    assert!(matches!(
+        Reader::read_with_limits(big, ReadOptions::NONE, Charset::Utf8, tiny),
+        Err(VObjectError::LimitExceeded {
+            limit: "max_input_bytes",
+            ..
+        })
+    ));
+
+    // 2. Oversized line rejected.
+    let mut line_lim = Limits::default();
+    line_lim.max_line_bytes = 20;
+    assert!(matches!(
+        Reader::read_with_limits(big, ReadOptions::NONE, Charset::Utf8, line_lim),
+        Err(VObjectError::LimitExceeded {
+            limit: "max_line_bytes",
+            ..
+        })
+    ));
+
+    // 3. Oversized unfolded property rejected.
+    let folded = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:1234567890\r\n 1234567890\r\n 1234567890\r\nEND:VCARD\r\n";
+    let mut unf_lim = Limits::default();
+    unf_lim.max_unfolded_property_bytes = 20;
+    assert!(matches!(
+        Reader::read_with_limits(folded, ReadOptions::NONE, Charset::Utf8, unf_lim),
+        Err(VObjectError::LimitExceeded {
+            limit: "max_unfolded_property_bytes",
+            ..
+        })
+    ));
+
+    // 4. Component nesting depth rejected.
+    let nested = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let mut depth_lim = Limits::default();
+    depth_lim.max_component_depth = 2;
+    assert!(matches!(
+        Reader::read_with_limits(nested, ReadOptions::NONE, Charset::Utf8, depth_lim),
+        Err(VObjectError::LimitExceeded {
+            limit: "max_component_depth",
+            ..
+        })
+    ));
+
+    // 5. XXE / DOCTYPE rejected in XML parser.
+    let xxe = r#"<?xml version="1.0"?>
+<!DOCTYPE foo [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>
+<icalendar xmlns="urn:ietf:params:xml:ns:icalendar-2.0"><vcalendar/></icalendar>"#;
+    assert!(matches!(Reader::read_xml(xxe), Err(VObjectError::Xml(_))));
+
+    // 6. Infinite RRULE bounded by max_recurrences in EventIterator.
+    let inf_ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\n\
+        BEGIN:VEVENT\r\nUID:inf@example.test\r\nDTSTART:20260101T000000Z\r\n\
+        RRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let doc = Reader::read(inf_ics, ReadOptions::NONE, Charset::Utf8).unwrap();
+    let mut rec_lim = Limits::default();
+    rec_lim.max_recurrences = 5;
+    let mut it = EventIterator::from_calendar(&doc, "inf@example.test", None, rec_lim).unwrap();
+    let mut exceeded = false;
+    for _ in 0..20 {
+        match it.valid() {
+            Ok(true) => it.advance(Some(&doc.root)).unwrap(),
+            Ok(false) => break,
+            Err(VObjectError::MaxInstancesExceeded(5)) => {
+                exceeded = true;
+                break;
+            }
+            Err(e) => panic!("unexpected error: {e}"),
+        }
+    }
+    assert!(exceeded, "expected MaxInstancesExceeded(5)");
+
+    // 7. Unsatisfiable RRULE (Feb 30) bounded by max_rrule_steps.
+    let start = parse_iso_zoned("2026-01-01T00:00:00Z", "UTC");
+    let mut step_lim = Limits::default();
+    step_lim.max_rrule_steps = 50;
+    let mut rr = RRuleIterator::from_str("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30", start, step_lim).unwrap();
+    assert!(matches!(
+        rr.advance(),
+        Err(VObjectError::LimitExceeded {
+            limit: "max_rrule_steps",
+            ..
+        })
+    ));
+}

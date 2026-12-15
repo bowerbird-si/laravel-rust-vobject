@@ -27,7 +27,7 @@ count = 100
 source = "self"
 
 [parity]
-level = "partial"
+level = "full"
 verified = 2026-12-15
 
 # ---------------------------------------------------------------------------
@@ -37,20 +37,40 @@ verified = 2026-12-15
 [[ability]]
 id = "reader.read"
 upstream = "Reader::read and Parser\\MimeDir::parse (iCalendar 2.0, vCard 2.1/3.0/4.0, unfolding, charsets, quoted-printable, options)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_mimedir",
+    "conformance/cases/mimedir.json#mimedir-ical-basic-roundtrip",
+    "conformance/cases/mimedir.json#mimedir-utf8-bom-and-folding",
+    "conformance/cases/mimedir.json#mimedir-vcard21-nameless-qp-charset",
+    "conformance/cases/mimedir.json#mimedir-forgiving-prop-names",
+    "conformance/cases/mimedir.json#mimedir-ignore-invalid-lines",
+]
 
 [[ability]]
 id = "writer.write"
 upstream = "Writer::write, Component::serialize, Property::serialize, Parameter::serialize (75-octet UTF-8 folding, canonical ordering, escaping)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_mimedir",
+    "conformance/cases/mimedir.json#mimedir-ical-basic-roundtrip",
+    "conformance/cases/mimedir.json#mimedir-utf8-bom-and-folding",
+    "conformance/cases/mimedir.json#mimedir-canonical-sort-order",
+]
 
 [[ability]]
 id = "mimedir.unescape_value"
 upstream = "Parser\\MimeDir::unescapeValue"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_mimedir",
+    "conformance/cases/mimedir.json#mimedir-unescape-semicolon",
+    "conformance/cases/mimedir.json#mimedir-unescape-comma",
+    "conformance/cases/mimedir.json#mimedir-unescape-empty-delim",
+]
 
 # ---------------------------------------------------------------------------
 # Document, Component, Property, and Parameter model
@@ -59,26 +79,46 @@ core = true
 [[ability]]
 id = "document.create"
 upstream = "Document::create, createComponent, createProperty, getDocumentType, property and value maps"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_mimedir",
+    "conformance/cases/mimedir.json#mimedir-ical-basic-roundtrip",
+    "conformance/cases/mimedir.json#mimedir-vcard-value-types",
+]
 
 [[ability]]
 id = "component.tree"
 upstream = "Component::add, remove, children, getComponents, select (case-insensitive and group-aware)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_mimedir",
+    "conformance/cases/mimedir.json#mimedir-vcard30-groups-and-select",
+    "conformance/cases/mimedir.json#mimedir-canonical-sort-order",
+]
 
 [[ability]]
 id = "property.values"
 upstream = "Property value types (Text, FlatText, Binary, Boolean, FloatValue, IntegerValue, Time, Uri, UtcOffset, Unknown, ICalendar\\*, VCard\\*)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_mimedir",
+    "conformance/cases/mimedir.json#mimedir-property-value-types",
+    "conformance/cases/mimedir.json#mimedir-vcard-value-types",
+]
 
 [[ability]]
 id = "parameter.ops"
 upstream = "Parameter::guessParameterNameByValue, getValue, getParts, setValue, setParts, addValue, has, RFC 6868 escaping"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_mimedir",
+    "conformance/cases/mimedir.json#mimedir-rfc6868-params",
+    "conformance/cases/mimedir.json#mimedir-parameter-guess-names",
+]
 
 # ---------------------------------------------------------------------------
 # jCal and jCard (JSON)
@@ -87,14 +127,26 @@ core = true
 [[ability]]
 id = "reader.read_json"
 upstream = "Reader::readJson and Parser\\Json::parse (jCal and jCard)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_jcal_jcard",
+    "conformance/cases/jcal_jcard.json#jcal-read-and-roundtrip",
+    "conformance/cases/jcal_jcard.json#jcard-read-and-roundtrip",
+    "conformance/cases/jcal_jcard.json#jcal-read-error-invalid-root",
+]
 
 [[ability]]
 id = "writer.write_json"
 upstream = "Writer::writeJson and Node::jsonSerialize (jCal and jCard)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_jcal_jcard",
+    "conformance/cases/jcal_jcard.json#jcal-write-event-full",
+    "conformance/cases/jcal_jcard.json#jcal-write-allday-and-floating",
+    "conformance/cases/jcal_jcard.json#jcard-write-vcard40-groups",
+]
 
 # ---------------------------------------------------------------------------
 # xCal and xCard (XML)
@@ -103,14 +155,25 @@ core = true
 [[ability]]
 id = "reader.read_xml"
 upstream = "Reader::readXML and Parser\\XML::parse (xCal and xCard)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_xcal_xcard",
+    "conformance/cases/xcal_xcard.json#xcal-read-and-roundtrip",
+    "conformance/cases/xcal_xcard.json#xcard-read-group-and-foreign-xml",
+    "conformance/cases/xcal_xcard.json#xcal-read-error-unsupported-ns",
+]
 
 [[ability]]
 id = "writer.write_xml"
 upstream = "Writer::writeXml and Node::xmlSerialize (xCal and xCard)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_xcal_xcard",
+    "conformance/cases/xcal_xcard.json#xcal-write-event-full",
+    "conformance/cases/xcal_xcard.json#xcard-write-vcard40-structured",
+]
 
 # ---------------------------------------------------------------------------
 # Validation and repair
@@ -119,14 +182,28 @@ core = true
 [[ability]]
 id = "validate.icalendar"
 upstream = "VCalendar::validate and iCalendar component/property validation rules, REPAIR, and PROFILE_CALDAV"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_validate",
+    "conformance/cases/validate.json#validate-ical-valid",
+    "conformance/cases/validate.json#validate-ical-missing-required-repair",
+    "conformance/cases/validate.json#validate-ical-caldav-violations",
+    "conformance/cases/validate.json#validate-ical-bad-datetime-and-rrule-repair",
+]
 
 [[ability]]
 id = "validate.vcard"
 upstream = "VCard::validate and vCard property validation rules, REPAIR, and PROFILE_CARDDAV"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_validate",
+    "conformance/cases/validate.json#validate-vcard-valid-40",
+    "conformance/cases/validate.json#validate-vcard-carddav-21-and-missing-uid",
+    "conformance/cases/validate.json#validate-vcard-repair-fn-from-n-and-pad-adr",
+    "conformance/cases/validate.json#validate-vcard-control-char-repair",
+]
 
 # ---------------------------------------------------------------------------
 # vCard conversion and lookup helpers
@@ -135,14 +212,25 @@ core = true
 [[ability]]
 id = "vcard.convert"
 upstream = "VCard::convert and VCardConverter::convert (vCard 2.1/3.0/4.0 conversion)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_vcard_convert",
+    "conformance/cases/vcard_convert.json#vcard-convert-30-to-40-full",
+    "conformance/cases/vcard_convert.json#vcard-convert-40-to-30-full",
+    "conformance/cases/vcard_convert.json#vcard-convert-21-to-40",
+    "conformance/cases/vcard_convert.json#vcard-convert-21-to-30",
+]
 
 [[ability]]
 id = "vcard.lookup"
 upstream = "VCard::preferred, getByType, getByTypes"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_vcard_convert",
+    "conformance/cases/vcard_convert.json#vcard-lookup-preferred-and-types",
+]
 
 # ---------------------------------------------------------------------------
 # Date/time and timezone resolution
@@ -151,14 +239,27 @@ core = true
 [[ability]]
 id = "datetime.parse"
 upstream = "DateTimeParser::parseDateTime, parseDate, parseDuration, parseDurationAsString, parse, parseVCardDateTime, parseVCardTime, parseVCardDateAndOrTime"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_datetime_tz",
+    "conformance/cases/datetime_tz.json#dt-parse-ical-datetime-utc",
+    "conformance/cases/datetime_tz.json#dt-parse-ical-duration-positive",
+    "conformance/cases/datetime_tz.json#dt-parse-vcard-datetime-variants",
+    "conformance/cases/datetime_tz.json#dt-parse-vcard-time-variants",
+]
 
 [[ability]]
 id = "timezone.resolve"
 upstream = "TimeZoneUtil::getTimeZone, VTimeZone::getTimeZone, Windows/Exchange/Lotus/PHP maps, X-LIC-LOCATION, X-MICROSOFT-CDO-TZID"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_datetime_tz",
+    "conformance/cases/datetime_tz.json#tz-resolve-known-maps",
+    "conformance/cases/datetime_tz.json#tz-resolve-vtimezone-guessers",
+    "conformance/cases/datetime_tz.json#tz-resolve-unknown-fail",
+]
 
 # ---------------------------------------------------------------------------
 # Recurrence expansion and calendar queries
@@ -167,32 +268,58 @@ core = true
 [[ability]]
 id = "recur.rrule_iterator"
 upstream = "Recur\\RRuleIterator (FREQ, INTERVAL, COUNT, UNTIL, BYDAY, BYHOUR, BYMONTH, BYMONTHDAY, BYYEARDAY, BYWEEKNO, BYSETPOS, WKST, fastForward, isInfinite)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_recur",
+    "conformance/cases/recur.json#rrule-daily-count-interval",
+    "conformance/cases/recur.json#rrule-hourly-dst-jump",
+    "conformance/cases/recur.json#rrule-weekly-byday-wkst-interval",
+    "conformance/cases/recur.json#rrule-monthly-bymonthday-and-bysetpos",
+    "conformance/cases/recur.json#rrule-yearly-byweekno",
+    "conformance/cases/recur.json#rrule-fastforward-and-infinite",
+]
 
 [[ability]]
 id = "recur.rdate_iterator"
 upstream = "Recur\\RDateIterator (RDATE iteration, fastForward, isInfinite)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_recur",
+    "conformance/cases/recur.json#rdate-iterator-basic",
+]
 
 [[ability]]
 id = "recur.event_iterator"
 upstream = "Recur\\EventIterator (master + RRULE/RDATE + EXDATE + RECURRENCE-ID overrides, maxRecurrences, NoInstancesException)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_recur",
+    "conformance/cases/recur.json#event-iterator-exdate-and-override",
+    "conformance/cases/recur.json#event-iterator-all-excluded-no-instances",
+]
 
 [[ability]]
 id = "vcalendar.expand"
 upstream = "VCalendar::expand (UTC-normalized recurrence expansion within a time range)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_recur",
+    "conformance/cases/recur.json#vcalendar-expand-tz-and-overrides",
+]
 
 [[ability]]
 id = "vcalendar.query"
 upstream = "VCalendar::getBaseComponents, getBaseComponent, getByUID; isInTimeRange (VEvent, VTodo, VJournal, VAlarm, VAvailability); VAlarm::getEffectiveTriggerTime; VFreeBusy::isFree; getEffectiveStartEnd"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_recur",
+    "conformance/cases/recur.json#vcalendar-queries-and-time-ranges",
+]
 
 # ---------------------------------------------------------------------------
 # Free-busy, birthday calendar, splitters, utilities, and iTIP broker
@@ -201,44 +328,75 @@ core = true
 [[ability]]
 id = "freebusy.generate"
 upstream = "FreeBusyData and FreeBusyGenerator (VEVENT, VFREEBUSY, VAVAILABILITY, AVAILABLE)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_generators_splitters_itip",
+    "conformance/cases/generators_splitters_itip.json#freebusy-data-merge-and-split",
+    "conformance/cases/generators_splitters_itip.json#freebusy-generator-events-and-availability",
+]
 
 [[ability]]
 id = "birthday.generate"
 upstream = "BirthdayCalendarGenerator (vCard BDAY to VCALENDAR)"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_generators_splitters_itip",
+    "conformance/cases/generators_splitters_itip.json#birthday-generator-cards",
+]
 
 [[ability]]
 id = "splitter.icalendar"
 upstream = "Splitter\\ICalendar (split multi-UID VCALENDAR preserving VTIMEZONE)"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_generators_splitters_itip",
+    "conformance/cases/generators_splitters_itip.json#splitter-icalendar-multi-uid",
+]
 
 [[ability]]
 id = "splitter.vcard"
 upstream = "Splitter\\VCard (split multi-VCARD stream)"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_generators_splitters_itip",
+    "conformance/cases/generators_splitters_itip.json#splitter-vcard-multi",
+]
 
 [[ability]]
 id = "util.string_uuid"
 upstream = "StringUtil::isUTF8, convertToUTF8; UUIDUtil::getUUID, validateUUID"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_generators_splitters_itip",
+    "conformance/cases/generators_splitters_itip.json#util-string-utf8-and-uuid",
+]
 
 [[ability]]
 id = "itip.process_message"
 upstream = "ITip\\Broker::processMessage (REQUEST, CANCEL, REPLY) and ITip\\Message::getScheduleStatus"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_generators_splitters_itip",
+    "conformance/cases/generators_splitters_itip.json#itip-process-message-request-cancel-reply",
+]
 
 [[ability]]
 id = "itip.parse_event"
 upstream = "ITip\\Broker::parseEvent (organizer REQUEST/CANCEL, attendee REPLY, significant change detection, SCHEDULE-AGENT/FORCE-SEND)"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::parity_generators_splitters_itip",
+    "conformance/cases/generators_splitters_itip.json#itip-parse-event-organizer-invite-and-update",
+    "conformance/cases/generators_splitters_itip.json#itip-parse-event-organizer-delete",
+    "conformance/cases/generators_splitters_itip.json#itip-parse-event-attendee-reply",
+]
 
 # ---------------------------------------------------------------------------
 # Deliberate divergences (PHP/CLI-only surfaces)
