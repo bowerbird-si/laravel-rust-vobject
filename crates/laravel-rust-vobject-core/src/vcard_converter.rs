@@ -7,8 +7,9 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 
 use crate::datetime::DateTimeParser;
 use crate::error::VObjectError;
+use crate::limits::Limits;
 use crate::model::{Child, Document, DocumentType, Parameter, Property, PropertyValue, ValueType};
-use crate::util::DEFAULT_PRODID;
+use crate::util::{DEFAULT_PRODID, decode_base64_bounded};
 
 /// Converts vCard documents between versions 2.1, 3.0, and 4.0.
 ///
@@ -17,11 +18,22 @@ pub struct VCardConverter;
 
 impl VCardConverter {
     /// Converts a vCard [`Document`] to `target_version` (`DocumentType::VCard30` or
-    /// `DocumentType::VCard40`).
+    /// `DocumentType::VCard40`) using default [`Limits`].
     ///
     /// If the input is already at `target_version`, returns a clone.
     /// Mirrors PHP's `VCardConverter::convert($input, $targetVersion)`.
     pub fn convert(input: &Document, target_version: DocumentType) -> Result<Document, VObjectError> {
+        Self::convert_with_limits(input, target_version, Limits::default_limits())
+    }
+
+    /// Converts a vCard [`Document`] to `target_version` (`DocumentType::VCard30` or
+    /// `DocumentType::VCard40`) while enforcing `limits` (such as `max_binary_decoded_bytes`
+    /// when decoding `data:` URIs).
+    pub fn convert_with_limits(
+        input: &Document,
+        target_version: DocumentType,
+        limits: Limits,
+    ) -> Result<Document, VObjectError> {
         if !input.is_vcard() {
             return Err(VObjectError::InvalidArgument(
                 "Only VCARD documents can be converted".to_owned(),
@@ -60,7 +72,7 @@ impl VCardConverter {
 
         for child in input.root.children_grouped_order() {
             if let Child::Property(prop) = child {
-                convert_property(input, &mut output, prop, target_version)?;
+                convert_property(input, &mut output, prop, target_version, limits)?;
             }
         }
 
@@ -73,6 +85,7 @@ fn convert_property(
     output: &mut Document,
     property: &Property,
     target_version: DocumentType,
+    limits: Limits,
 ) -> Result<(), VObjectError> {
     if matches!(property.name.as_str(), "VERSION" | "PRODID") {
         return Ok(());
@@ -110,7 +123,7 @@ fn convert_property(
         if property.value_type == ValueType::Uri
             && matches!(property.name.as_str(), "PHOTO" | "LOGO" | "SOUND")
         {
-            new_prop = convert_uri_to_binary(output, new_prop);
+            new_prop = convert_uri_to_binary(output, new_prop, limits)?;
         } else if matches!(
             property.value_type,
             ValueType::VCardDateAndOrTime | ValueType::VCardDate | ValueType::VCardDateTime
@@ -289,21 +302,34 @@ fn convert_binary_to_uri(output: &Document, prop: &Property, params: &mut Vec<Pa
     uri_prop
 }
 
-fn convert_uri_to_binary(output: &Document, prop: Property) -> Property {
+fn convert_uri_to_binary(
+    output: &Document,
+    prop: Property,
+    limits: Limits,
+) -> Result<Property, VObjectError> {
     let val = prop.value_string();
     let Some(after_scheme) = val.strip_prefix("data:") else {
-        return prop;
+        return Ok(prop);
     };
     let Some((meta, data)) = after_scheme.split_once(',') else {
-        return prop;
+        return Ok(prop);
     };
 
     let mut bin_prop = output.create_property(&prop.name, None, Vec::new(), Some("BINARY"));
     let mime_type = if let Some((mt, _)) = meta.split_once(';') {
-        let decoded = BASE64.decode(data.as_bytes()).unwrap_or_default();
+        let decoded = decode_base64_bounded(data, limits.max_binary_decoded_bytes, false)?;
         bin_prop.value = PropertyValue::Binary(decoded);
         mt
     } else {
+        if data.len() > limits.max_binary_decoded_bytes {
+            return Err(VObjectError::LimitExceeded {
+                limit: "max_binary_decoded_bytes",
+                detail: format!(
+                    "data URI payload exceeded {} bytes",
+                    limits.max_binary_decoded_bytes
+                ),
+            });
+        }
         bin_prop.value = PropertyValue::Binary(data.as_bytes().to_vec());
         meta
     };
@@ -315,7 +341,7 @@ fn convert_uri_to_binary(output: &Document, prop: Property) -> Property {
         "image/gif" => bin_prop.set_param("TYPE", "GIF"),
         _ => {}
     }
-    bin_prop
+    Ok(bin_prop)
 }
 
 fn convert_parameters_40(new_prop: &mut Property, params: Vec<Parameter>) {

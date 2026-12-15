@@ -207,17 +207,17 @@ impl VObjectRule {
     fn parse_bytes(&self, bytes: &[u8]) -> Result<Document, laravel_rust_vobject_core::VObjectError> {
         match self.format {
             VObjectFormat::MimeDir => {
-                Reader::read_with_limits(bytes, self.read_options, Charset::Utf8, self.limits)
+                Reader::read_single_strict(bytes, self.read_options, Charset::Utf8, self.limits)
             }
             VObjectFormat::Json => {
                 let s = std::str::from_utf8(bytes)
                     .map_err(|err| laravel_rust_vobject_core::VObjectError::Parse(err.to_string()))?;
-                Reader::read_json_with_limits(s, self.limits)
+                Reader::read_json_strict(s, self.limits)
             }
             VObjectFormat::Xml => {
                 let s = std::str::from_utf8(bytes)
                     .map_err(|err| laravel_rust_vobject_core::VObjectError::Parse(err.to_string()))?;
-                Reader::read_xml_with_limits(s, self.limits)
+                Reader::read_xml_strict(s, self.limits)
             }
         }
     }
@@ -298,19 +298,34 @@ impl ValidationRule for VObjectRule {
     }
 }
 
-/// Reads a regular file up to `max_bytes` without following symlinks on Unix and without
-/// buffering more than `max_bytes + 1` bytes.
+/// Reads a regular file up to `max_bytes` without following symlinks and without blocking on
+/// special files such as FIFOs.
+///
+/// On Unix targets, opens the file with `O_NOFOLLOW | O_NONBLOCK` and validates descriptor
+/// metadata (`File::metadata().file_type().is_file()`). On non-Unix targets, checks
+/// `symlink_metadata` before opening and re-validates descriptor metadata. Callers rely on the
+/// framework's upload temporary directory not being writable by untrusted local users.
 fn read_bounded_regular_file(path: &Path, max_bytes: usize) -> std::io::Result<Vec<u8>> {
+    #[cfg(not(unix))]
+    {
+        let lmeta = std::fs::symlink_metadata(path)?;
+        if lmeta.file_type().is_symlink() || !lmeta.file_type().is_file() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "uploaded path is not a regular file",
+            ));
+        }
+    }
     let mut open_opts = OpenOptions::new();
     open_opts.read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        open_opts.custom_flags(libc_o_nofollow());
+        open_opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     let file = open_opts.open(path)?;
     let meta = file.metadata()?;
-    if !meta.is_file() {
+    if !meta.file_type().is_file() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             "uploaded path is not a regular file",
@@ -333,39 +348,6 @@ fn read_bounded_regular_file(path: &Path, max_bytes: usize) -> std::io::Result<V
         ));
     }
     Ok(buf)
-}
-
-#[cfg(target_os = "linux")]
-const fn libc_o_nofollow() -> i32 {
-    0x20000
-}
-
-#[cfg(any(
-    target_os = "macos",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd",
-    target_os = "dragonfly",
-    target_os = "ios"
-))]
-const fn libc_o_nofollow() -> i32 {
-    0x0100
-}
-
-#[cfg(all(
-    unix,
-    not(any(
-        target_os = "linux",
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "netbsd",
-        target_os = "openbsd",
-        target_os = "dragonfly",
-        target_os = "ios"
-    ))
-))]
-const fn libc_o_nofollow() -> i32 {
-    0
 }
 
 #[cfg(all(test, unix))]

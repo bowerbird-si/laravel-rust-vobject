@@ -12,11 +12,21 @@ use crate::limits::Limits;
 use crate::model::{
     Child, Component, Document, Parameter, Property, PropertyValue, ValueType, is_structured_text_property,
 };
+use crate::util::decode_base64_bounded;
 
 /// Parses a jCal or jCard JSON string into a [`Document`], enforcing [`Limits`].
 ///
 /// Mirrors PHP's `Reader::readJson` and `Parser\Json::parse`.
 pub fn parse_json(input: &str, limits: Limits) -> Result<Document, VObjectError> {
+    parse_json_mode(input, limits, false)
+}
+
+/// Parses a jCal or jCard JSON document strictly (rejecting malformed base64 binary payloads).
+pub fn parse_json_strict(input: &str, limits: Limits) -> Result<Document, VObjectError> {
+    parse_json_mode(input, limits, true)
+}
+
+fn parse_json_mode(input: &str, limits: Limits, strict_binary: bool) -> Result<Document, VObjectError> {
     if input.len() > limits.max_input_bytes {
         return Err(VObjectError::LimitExceeded {
             limit: "max_input_bytes",
@@ -32,6 +42,7 @@ pub fn parse_json(input: &str, limits: Limits) -> Result<Document, VObjectError>
             "End of input stream, or no input supplied".to_owned(),
         ));
     }
+    prescan_json_depth(input, limits.max_json_depth)?;
 
     let val: Value = serde_json::from_str(input).map_err(|e| VObjectError::Json(e.to_string()))?;
     check_json_depth(&val, 0, limits.max_json_depth)?;
@@ -65,18 +76,61 @@ pub fn parse_json(input: &str, limits: Limits) -> Result<Document, VObjectError>
                 detail: format!("property count exceeded {}", limits.max_properties),
             });
         }
-        let p = parse_json_property(&doc, jprop, limits)?;
+        let p = parse_json_property(&doc, jprop, limits, strict_binary)?;
         doc.root.add_property(p);
     }
 
     if let Some(comps) = arr.get(2).and_then(Value::as_array) {
         for jcomp in comps {
-            let c = parse_json_component(&doc, jcomp, 1, &mut comp_count, &mut prop_count, limits)?;
+            let c = parse_json_component(
+                &doc,
+                jcomp,
+                1,
+                &mut comp_count,
+                &mut prop_count,
+                limits,
+                strict_binary,
+            )?;
             doc.root.add_component(c);
         }
     }
 
     Ok(doc)
+}
+
+fn prescan_json_depth(input: &str, max_depth: usize) -> Result<(), VObjectError> {
+    let mut depth = 0usize;
+    let mut in_string = false;
+    let mut escaped = false;
+    for b in input.bytes() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_string = true,
+            b'[' | b'{' => {
+                depth += 1;
+                if depth > max_depth {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_json_depth",
+                        detail: format!("JSON nesting depth exceeded {max_depth}"),
+                    });
+                }
+            }
+            b']' | b'}' => {
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn check_json_depth(val: &Value, depth: usize, max_depth: usize) -> Result<(), VObjectError> {
@@ -109,6 +163,7 @@ fn parse_json_component(
     comp_count: &mut usize,
     prop_count: &mut usize,
     limits: Limits,
+    strict_binary: bool,
 ) -> Result<Component, VObjectError> {
     if depth >= limits.max_component_depth {
         return Err(VObjectError::LimitExceeded {
@@ -142,7 +197,7 @@ fn parse_json_component(
                     detail: format!("property count exceeded {}", limits.max_properties),
                 });
             }
-            comp.add_property(parse_json_property(doc, jprop, limits)?);
+            comp.add_property(parse_json_property(doc, jprop, limits, strict_binary)?);
         }
     }
     if let Some(comps) = arr.get(2).and_then(Value::as_array) {
@@ -154,13 +209,19 @@ fn parse_json_component(
                 comp_count,
                 prop_count,
                 limits,
+                strict_binary,
             )?);
         }
     }
     Ok(comp)
 }
 
-fn parse_json_property(doc: &Document, jprop: &Value, limits: Limits) -> Result<Property, VObjectError> {
+fn parse_json_property(
+    doc: &Document,
+    jprop: &Value,
+    limits: Limits,
+    strict_binary: bool,
+) -> Result<Property, VObjectError> {
     let arr = jprop
         .as_array()
         .ok_or_else(|| VObjectError::Parse("jCal/jCard property must be an array".to_owned()))?;
@@ -174,6 +235,11 @@ fn parse_json_property(doc: &Document, jprop: &Value, limits: Limits) -> Result<
         .ok_or_else(|| VObjectError::Parse("property name must be a string".to_owned()))?
         .to_ascii_uppercase();
     validate_vobject_token(&prop_name_upper, "property")?;
+    if matches!(prop_name_upper.as_str(), "BEGIN" | "END") {
+        return Err(VObjectError::Parse(format!(
+            "reserved MimeDir property name {prop_name_upper:?} is not allowed in jCal/jCard"
+        )));
+    }
     let params_obj = arr[1]
         .as_object()
         .ok_or_else(|| VObjectError::Parse("property parameters must be an object".to_owned()))?;
@@ -217,7 +283,12 @@ fn parse_json_property(doc: &Document, jprop: &Value, limits: Limits) -> Result<
     let default_vt = doc.resolve_value_type(&prop_name_upper, None);
     let mut prop = doc.create_property(&full_name, None, parameters, Some(&value_type_str));
     let raw_values = &arr[3..];
-    set_json_value(&mut prop, raw_values, limits.max_binary_decoded_bytes)?;
+    set_json_value(
+        &mut prop,
+        raw_values,
+        limits.max_binary_decoded_bytes,
+        strict_binary,
+    )?;
 
     // Match sabre/vobject Json::parseProperty: normalize FlatText == Text when deciding VALUE=.
     let norm_default = if default_vt == ValueType::FlatText {
@@ -241,17 +312,12 @@ fn set_json_value(
     prop: &mut Property,
     values: &[Value],
     max_binary_bytes: usize,
+    strict_binary: bool,
 ) -> Result<(), VObjectError> {
     match prop.value_type {
         ValueType::Binary => {
             let s = values.first().and_then(Value::as_str).unwrap_or("");
-            let decoded = BASE64.decode(s.as_bytes()).unwrap_or_default();
-            if decoded.len() > max_binary_bytes {
-                return Err(VObjectError::LimitExceeded {
-                    limit: "max_binary_decoded_bytes",
-                    detail: "binary value exceeded limit".to_owned(),
-                });
-            }
+            let decoded = decode_base64_bounded(s, max_binary_bytes, strict_binary)?;
             prop.value = PropertyValue::Binary(decoded);
         }
         ValueType::Boolean => {

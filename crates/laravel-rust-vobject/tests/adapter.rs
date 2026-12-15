@@ -210,6 +210,81 @@ async fn rule_enforces_limits_and_blocks_xml_xxe() {
         .await
         .assert_ok()
         .assert_see("ok:xml");
+
+    // Multi-child xCal wrapper rejected in strict upload validation.
+    let multi_xcal = r#"<?xml version="1.0" encoding="UTF-8"?><icalendar xmlns="urn:ietf:params:xml:ns:icalendar-2.0"><vcalendar><properties><version><text>2.0</text></version><prodid><text>-//Example//Test//EN</text></prodid></properties><components><vevent><properties><uid><text>x1</text></uid><dtstamp><date-time>2026-01-01T00:00:00Z</date-time></dtstamp><dtstart><date-time>2026-01-10T09:00:00Z</date-time></dtstart></properties></vevent></components></vcalendar><vcalendar/></icalendar>"#;
+    app.post("/xml")
+        .header("accept", "application/json")
+        .json(serde_json::json!({ "payload": multi_xcal }))
+        .await
+        .assert_unprocessable();
+
+    // Missing END:VCALENDAR or trailing bytes after END:VCALENDAR rejected by VObjectRule.
+    let missing_end = VALID_ICS.trim_end_matches("END:VCALENDAR\r\n");
+    app.post("/calendar")
+        .header("accept", "application/json")
+        .attach(
+            "calendar",
+            Attachment::from_data(missing_end.as_bytes().to_vec(), "truncated.ics"),
+        )
+        .await
+        .assert_unprocessable();
+
+    let trailing = format!("{VALID_ICS}BEGIN:VCALENDAR\r\nINVALID\r\n");
+    app.post("/calendar")
+        .header("accept", "application/json")
+        .attach(
+            "calendar",
+            Attachment::from_data(trailing.into_bytes(), "trailing.ics"),
+        )
+        .await
+        .assert_unprocessable();
+}
+
+#[test]
+fn cookbook_and_home_examples_compile_and_run() {
+    use laravel_rust_vobject::{
+        Broker, DateTimeParser, DocumentType, FreeBusyGenerator, ICalendarSplitter, VCardSplitter, Writer,
+    };
+
+    // Cookbook: free-busy generation.
+    let cal = Reader::read(VALID_ICS, ReadOptions::NONE, Charset::Utf8).unwrap();
+    let start = DateTimeParser::parse_datetime("20260101T000000Z", None).unwrap();
+    let end = DateTimeParser::parse_datetime("20260131T235959Z", None).unwrap();
+    let generator =
+        FreeBusyGenerator::new(Some(start), Some(end), vec![cal.clone()], None, Limits::strict()).unwrap();
+    let fb_ics = Writer::write(&generator.get_result().unwrap());
+    assert!(fb_ics.contains("BEGIN:VFREEBUSY"));
+
+    // Cookbook: splitting exports.
+    let mut ical_splitter =
+        ICalendarSplitter::new(VALID_ICS.as_bytes(), ReadOptions::NONE, Limits::strict()).unwrap();
+    let mut events = 0;
+    while ical_splitter.next_document().is_some() {
+        events += 1;
+    }
+    assert_eq!(events, 1);
+
+    let mut vcard_splitter = VCardSplitter::new(VALID_VCF.as_bytes(), ReadOptions::NONE, Limits::strict());
+    let mut cards = 0;
+    while vcard_splitter.next_document().unwrap().is_some() {
+        cards += 1;
+    }
+    assert_eq!(cards, 1);
+
+    // Cookbook: iTIP Broker.
+    let broker = Broker::new().with_limits(Limits::strict());
+    let msgs = broker
+        .parse_event(Some(&cal), &["mailto:org@example.test"], None)
+        .unwrap();
+    assert!(msgs.is_empty());
+
+    // Home.toml: vCard 3.0 -> 4.0 -> jCard.
+    let vcf = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Jane Van Placeholder\r\nN:Van Placeholder;Jane;;;\r\nTEL;TYPE=WORK:+1-555-0100\r\nEND:VCARD\r\n";
+    let card = Reader::read(vcf, ReadOptions::NONE, Charset::Utf8).unwrap();
+    let card4 = card.convert(DocumentType::VCard40).unwrap();
+    let jcard = Writer::write_json(&card4).unwrap();
+    assert!(jcard.contains("\"vcard\""));
 }
 
 #[test]

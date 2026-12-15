@@ -3,6 +3,8 @@
 //!
 //! Provenance: translated from `sabre/vobject` 5.0.0 (`BSD-3-Clause`).
 
+use std::collections::BTreeMap;
+
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ZonedDateTime};
@@ -25,36 +27,43 @@ pub struct FreeBusySlot {
     pub fb_type: String,
 }
 
-/// Manages merged/split free-busy intervals over `[start, end]`.
+/// Manages merged/split free-busy intervals over `[start, end]` using an `O(log N)` ordered map.
 ///
 /// Mirrors PHP's `Sabre\VObject\FreeBusyData`.
 #[derive(Debug, Clone)]
 pub struct FreeBusyData {
     start: i64,
     end: i64,
-    data: Vec<FreeBusySlot>,
+    /// Map of `slot.start -> (slot.end, slot.fb_type)` covering `[start, end]` without overlaps.
+    slots: BTreeMap<i64, (i64, String)>,
 }
 
 impl FreeBusyData {
     /// Creates a new timeline initialized to `"FREE"` across `[start, end]`.
     #[must_use]
     pub fn new(start: i64, end: i64) -> Self {
-        Self {
-            start,
-            end,
-            data: vec![FreeBusySlot {
-                start,
-                end,
-                fb_type: "FREE".to_owned(),
-            }],
-        }
+        let mut slots = BTreeMap::new();
+        slots.insert(start, (end, "FREE".to_owned()));
+        Self { start, end, slots }
     }
 
     /// Inserts a busy/free interval `[start, end]` of `fb_type`, splitting or merging adjacent
     /// slots identically to PHP `FreeBusyData::add()`.
-    pub fn add(&mut self, mut start: i64, mut end: i64, fb_type: &str) {
-        if start > self.end || end < self.start || self.data.is_empty() {
-            return;
+    pub fn add(&mut self, start: i64, end: i64, fb_type: &str) {
+        let _ = self.add_bounded(start, end, fb_type, usize::MAX);
+    }
+
+    /// Inserts a busy/free interval `[start, end]` of `fb_type`, returning
+    /// [`VObjectError::LimitExceeded`] if the timeline would exceed `max_slots` intervals.
+    pub fn add_bounded(
+        &mut self,
+        mut start: i64,
+        mut end: i64,
+        fb_type: &str,
+        max_slots: usize,
+    ) -> Result<(), VObjectError> {
+        if start > self.end || end < self.start || self.slots.is_empty() || start > end {
+            return Ok(());
         }
         if start < self.start {
             start = self.start;
@@ -63,82 +72,92 @@ impl FreeBusyData {
             end = self.end;
         }
 
-        let mut current_index = 0usize;
-        while current_index + 1 < self.data.len() && start > self.data[current_index].end {
-            current_index += 1;
+        // Collect all existing intervals overlapping `[start, end]` in O(log N + k).
+        let mut affected: Vec<(i64, i64, String)> = Vec::new();
+        if let Some((&prev_s, (prev_e, prev_t))) = self.slots.range(..=start).next_back()
+            && *prev_e >= start
+        {
+            affected.push((prev_s, *prev_e, prev_t.clone()));
+        }
+        for (&s, (e, t)) in self.slots.range(start..=end) {
+            if affected.first().is_none_or(|&(ps, _, _)| ps != s) {
+                affected.push((s, *e, t.clone()));
+            }
+        }
+        if affected.is_empty() {
+            return Ok(());
         }
 
-        let mut insert_start_index = current_index + 1;
-        let new_item = FreeBusySlot {
-            start,
-            end,
-            fb_type: fb_type.to_owned(),
-        };
+        let first = affected[0].clone();
+        let last = affected[affected.len() - 1].clone();
 
-        let preceding = self.data[insert_start_index - 1].clone();
-        if preceding.start == start {
-            insert_start_index -= 1;
+        // Remove overwritten intervals.
+        for (s, _, _) in &affected {
+            self.slots.remove(s);
         }
 
-        current_index = insert_start_index.saturating_sub(1);
-        while current_index + 1 < self.data.len() && end > self.data[current_index].end {
-            current_index += 1;
+        // Re-insert trimmed left/right fragments if any.
+        let mut new_s = start;
+        let mut new_e = end;
+        if first.0 < start {
+            if first.2 == fb_type {
+                new_s = first.0;
+            } else {
+                self.slots.insert(first.0, (start, first.2));
+            }
         }
-
-        let mut new_items = vec![new_item.clone()];
-        let mut items_to_delete = current_index as isize - insert_start_index as isize;
-        if self.data[current_index].end <= end {
-            items_to_delete += 1;
-        }
-
-        if items_to_delete == -1 {
-            items_to_delete = 0;
-            if new_item.end < preceding.end {
-                new_items.push(FreeBusySlot {
-                    start: new_item.end + 1,
-                    end: preceding.end,
-                    fb_type: preceding.fb_type,
-                });
+        if last.1 > end {
+            if last.2 == fb_type {
+                new_e = last.1;
+            } else {
+                // Match PHP FreeBusyData: when splitting a single surrounding slot, the right
+                // fragment starts at `end` (adjacent seam set to `end` in PHP lines 124-125).
+                self.slots.insert(end, (last.1, last.2));
             }
         }
 
-        let del_count =
-            (items_to_delete.max(0) as usize).min(self.data.len().saturating_sub(insert_start_index));
-        self.data
-            .splice(insert_start_index..insert_start_index + del_count, new_items);
+        // Merge with immediately touching left neighbor if same type.
+        if let Some((&ls, (le, lt))) = self.slots.range(..new_s).next_back()
+            && *le == new_s
+            && lt == fb_type
+        {
+            self.slots.remove(&ls);
+            new_s = ls;
+        }
+        // Merge with immediately touching right neighbor if same type.
+        if let Some((rs, (re, rt))) = self
+            .slots
+            .range(new_e..)
+            .next()
+            .map(|(&s, (e, t))| (s, (*e, t.clone())))
+            && rs == new_e
+            && rt == fb_type
+        {
+            self.slots.remove(&rs);
+            new_e = re;
+        }
 
-        let mut do_merge = false;
-        let mut merge_offset = insert_start_index;
-        let mut merge_item = new_item;
-        let mut merge_delete = 1usize;
-
-        if insert_start_index > 0 {
-            self.data[insert_start_index - 1].end = start;
-            if self.data[insert_start_index - 1].fb_type == self.data[insert_start_index].fb_type {
-                do_merge = true;
-                merge_offset -= 1;
-                merge_delete += 1;
-                merge_item.start = self.data[insert_start_index - 1].start;
-            }
+        if self.slots.len() >= max_slots {
+            return Err(VObjectError::LimitExceeded {
+                limit: "max_properties",
+                detail: format!("free-busy timeline exceeded {max_slots} intervals"),
+            });
         }
-        if insert_start_index + 1 < self.data.len() {
-            self.data[insert_start_index + 1].start = end;
-            if self.data[insert_start_index + 1].fb_type == self.data[insert_start_index].fb_type {
-                do_merge = true;
-                merge_delete += 1;
-                merge_item.end = self.data[insert_start_index + 1].end;
-            }
-        }
-        if do_merge {
-            let end_idx = (merge_offset + merge_delete).min(self.data.len());
-            self.data.splice(merge_offset..end_idx, [merge_item]);
-        }
+        self.slots.insert(new_s, (new_e, fb_type.to_owned()));
+        Ok(())
     }
 
-    /// Returns the timeline slots.
+    /// Returns the timeline slots in ascending start order.
     #[must_use]
-    pub fn data(&self) -> &[FreeBusySlot] {
-        &self.data
+    pub fn data(&self) -> Vec<FreeBusySlot> {
+        self.slots
+            .iter()
+            .map(|(&start, (end, fb_type))| FreeBusySlot {
+                start,
+                end: *end,
+                fb_type: fb_type.clone(),
+            })
+            .collect()
     }
 }
 
@@ -212,23 +231,56 @@ impl FreeBusyGenerator {
         self.time_zone = tz;
     }
 
+    /// Sets custom resource [`Limits`] on this generator.
+    #[must_use]
+    pub const fn with_limits(mut self, limits: Limits) -> Self {
+        self.limits = limits;
+        self
+    }
+
     /// Computes the free-busy report and returns the resulting `VCALENDAR` document.
     pub fn get_result(&self) -> Result<Document, VObjectError> {
         let mut fb_data = FreeBusyData::new(
             self.start.timestamp().as_second(),
             self.end.timestamp().as_second(),
         );
+        let max_intervals = self
+            .limits
+            .max_properties
+            .min(self.limits.max_recurrences.saturating_mul(4))
+            .max(64);
+        let mut interval_ops = 0usize;
         if let Some(ref vavail) = self.vavailability {
-            self.calculate_availability(&mut fb_data, vavail)?;
+            self.calculate_availability(&mut fb_data, vavail, &mut interval_ops, max_intervals)?;
         }
-        self.calculate_busy(&mut fb_data)?;
+        self.calculate_busy(&mut fb_data, &mut interval_ops, max_intervals)?;
         self.generate_calendar(&fb_data)
+    }
+
+    fn record_interval(
+        fb_data: &mut FreeBusyData,
+        start: i64,
+        end: i64,
+        fb_type: &str,
+        interval_ops: &mut usize,
+        max_intervals: usize,
+    ) -> Result<(), VObjectError> {
+        *interval_ops += 1;
+        if *interval_ops > max_intervals {
+            return Err(VObjectError::LimitExceeded {
+                limit: "max_properties",
+                detail: format!("free-busy generation exceeded {max_intervals} interval operations"),
+            });
+        }
+        fb_data.add_bounded(start, end, fb_type, max_intervals)
     }
 
     fn calculate_availability(
         &self,
         fb_data: &mut FreeBusyData,
         vavail_doc: &Document,
+        interval_ops: &mut usize,
+        max_intervals: usize,
     ) -> Result<(), VObjectError> {
         let mut comps: Vec<&Component> = vavail_doc.root.select_components("VAVAILABILITY");
         comps.sort_by_key(|c| {
@@ -284,11 +336,14 @@ impl FreeBusyGenerator {
                 _ => self.end.clone(),
             };
 
-            fb_data.add(
+            Self::record_interval(
+                fb_data,
                 vavail_start.timestamp().as_second(),
                 vavail_end.timestamp().as_second(),
                 &busy_type,
-            );
+                interval_ops,
+                max_intervals,
+            )?;
 
             for available in vavail.select_components("AVAILABLE") {
                 let (Some(avail_start), Some(avail_end)) =
@@ -296,11 +351,14 @@ impl FreeBusyGenerator {
                 else {
                     continue;
                 };
-                fb_data.add(
+                Self::record_interval(
+                    fb_data,
                     avail_start.timestamp().as_second(),
                     avail_end.timestamp().as_second(),
                     "FREE",
-                );
+                    interval_ops,
+                    max_intervals,
+                )?;
 
                 if let Some(rrule_prop) = available.first_property("RRULE") {
                     let mut rr = RRuleIterator::from_str(
@@ -328,11 +386,14 @@ impl FreeBusyGenerator {
                         if recur_end.timestamp() > vavail_end.timestamp() {
                             recur_end = vavail_end.clone();
                         }
-                        fb_data.add(
+                        Self::record_interval(
+                            fb_data,
                             recur_start.timestamp().as_second(),
                             recur_end.timestamp().as_second(),
                             "FREE",
-                        );
+                            interval_ops,
+                            max_intervals,
+                        )?;
                         rr.advance()?;
                     }
                 }
@@ -341,7 +402,12 @@ impl FreeBusyGenerator {
         Ok(())
     }
 
-    fn calculate_busy(&self, fb_data: &mut FreeBusyData) -> Result<(), VObjectError> {
+    fn calculate_busy(
+        &self,
+        fb_data: &mut FreeBusyData,
+        interval_ops: &mut usize,
+        max_intervals: usize,
+    ) -> Result<(), VObjectError> {
         for doc in &self.objects {
             for comp in doc.get_base_components(None) {
                 match comp.name.as_str() {
@@ -428,7 +494,14 @@ impl FreeBusyGenerator {
                             if e.timestamp() < self.start.timestamp() {
                                 break;
                             }
-                            fb_data.add(s.timestamp().as_second(), e.timestamp().as_second(), fb_type);
+                            Self::record_interval(
+                                fb_data,
+                                s.timestamp().as_second(),
+                                e.timestamp().as_second(),
+                                fb_type,
+                                interval_ops,
+                                max_intervals,
+                            )?;
                         }
                     }
                     "VFREEBUSY" => {
@@ -455,7 +528,14 @@ impl FreeBusyGenerator {
                                 {
                                     continue;
                                 }
-                                fb_data.add(s.timestamp().as_second(), e.timestamp().as_second(), &fb_type);
+                                Self::record_interval(
+                                    fb_data,
+                                    s.timestamp().as_second(),
+                                    e.timestamp().as_second(),
+                                    &fb_type,
+                                    interval_ops,
+                                    max_intervals,
+                                )?;
                             }
                         }
                     }

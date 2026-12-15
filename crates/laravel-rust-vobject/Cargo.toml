@@ -19,6 +19,9 @@ laravel-rust.workspace = true
 laravel-rust-vobject-core = { version = "0.1.0", path = "../laravel-rust-vobject-core" }
 thiserror.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 serde_json.workspace = true
 tempfile = "3"

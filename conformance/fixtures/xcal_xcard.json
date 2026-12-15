@@ -36,6 +36,20 @@
                 "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Alex Example\r\nITEM1.EMAIL;TYPE=work:alex@example.test\r\nXML:<custom xmlns=\"https://example.test/ns\" attr=\"val\">payload</custom>\r\nEND:VCARD\r\n"
             }
         },
+        "xcal-read-char-references": {
+            "ability": "reader.read_xml",
+            "expected": {
+                "document_type": 3,
+                "serialized": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\nBEGIN:VEVENT\r\nUID:evt-ent@example.test\r\nDTSTART;VALUE=DATE:20260701\r\nSUMMARY:R&D <Plan> \"Q1\" 'v1' A ☃\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            }
+        },
+        "xcard-read-char-references": {
+            "ability": "reader.read_xml",
+            "expected": {
+                "document_type": 6,
+                "serialized": "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:A & B ☃\r\nNOTE:<tag> \"quoted\" 'ok' B\r\nEND:VCARD\r\n"
+            }
+        },
         "xcal-read-error-unsupported-ns": {
             "ability": "reader.read_xml",
             "expected": {

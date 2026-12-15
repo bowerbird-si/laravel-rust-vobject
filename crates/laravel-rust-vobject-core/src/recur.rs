@@ -13,6 +13,7 @@ use crate::datetime::{DateTimeParser, ParsedDateOrDuration};
 use crate::error::VObjectError;
 use crate::limits::Limits;
 use crate::model::{Child, Component, Document, Property, ValueType, parse_recur_string};
+use crate::util::{count_component_properties, estimate_component_bytes};
 
 /// Upper timestamp limit matching `RRuleIterator::dateUpperLimit` (`9999-12-31T23:59:59Z`).
 pub const DATE_UPPER_LIMIT: i64 = 253_402_300_799;
@@ -47,6 +48,7 @@ pub struct RRuleIterator {
     by_set_pos: Option<Vec<i16>>,
     week_start: u8, // 0=SU..6=SA matching PHP `format('w')`
     counter: usize,
+    steps_used: usize,
     limits: Limits,
 }
 
@@ -117,9 +119,9 @@ impl RRuleIterator {
                 }
                 "INTERVAL" => {
                     let val = first.parse::<i64>().unwrap_or(0);
-                    if val < 1 {
+                    if !(1..=100_000).contains(&val) {
                         return Err(VObjectError::InvalidData(
-                            "INTERVAL in RRULE must be a positive integer!".to_owned(),
+                            "INTERVAL in RRULE must be a positive integer between 1 and 100000!".to_owned(),
                         ));
                     }
                     interval = val;
@@ -137,17 +139,19 @@ impl RRuleIterator {
                     // Parsed and stored in sabre/vobject (not expanded by next* in 5.0.0).
                 }
                 "BYHOUR" => {
-                    let mut hs = Vec::with_capacity(vals.len());
+                    let mut hs = Vec::with_capacity(vals.len().min(24));
                     for v in vals {
                         let h = v
                             .parse::<i8>()
                             .map_err(|_| VObjectError::InvalidData(format!("Invalid BYHOUR value: {v}")))?;
-                        hs.push(h);
+                        if !hs.contains(&h) {
+                            hs.push(h);
+                        }
                     }
                     by_hour = Some(hs);
                 }
                 "BYDAY" => {
-                    let mut ds = Vec::with_capacity(vals.len());
+                    let mut ds = Vec::with_capacity(vals.len().min(77));
                     for v in vals {
                         let up = v.to_ascii_uppercase();
                         if !is_valid_byday_part(&up) {
@@ -155,22 +159,26 @@ impl RRuleIterator {
                                 "Invalid part in BYDAY clause: {v}"
                             )));
                         }
-                        ds.push(up);
+                        if !ds.contains(&up) {
+                            ds.push(up);
+                        }
                     }
                     by_day = Some(ds);
                 }
                 "BYMONTHDAY" => {
-                    let mut mds = Vec::with_capacity(vals.len());
+                    let mut mds = Vec::with_capacity(vals.len().min(62));
                     for v in vals {
                         let md = v.parse::<i8>().map_err(|_| {
                             VObjectError::InvalidData(format!("Invalid BYMONTHDAY value: {v}"))
                         })?;
-                        mds.push(md);
+                        if !mds.contains(&md) {
+                            mds.push(md);
+                        }
                     }
                     by_month_day = Some(mds);
                 }
                 "BYYEARDAY" => {
-                    let mut yds = Vec::with_capacity(vals.len());
+                    let mut yds = Vec::with_capacity(vals.len().min(732));
                     for v in vals {
                         let yd = v.parse::<i16>().map_err(|_| {
                             VObjectError::InvalidData(
@@ -184,12 +192,14 @@ impl RRuleIterator {
                                     .to_owned(),
                             ));
                         }
-                        yds.push(yd);
+                        if !yds.contains(&yd) {
+                            yds.push(yd);
+                        }
                     }
                     by_year_day = Some(yds);
                 }
                 "BYWEEKNO" => {
-                    let mut wns = Vec::with_capacity(vals.len());
+                    let mut wns = Vec::with_capacity(vals.len().min(106));
                     for v in vals {
                         let wn = v.parse::<i8>().map_err(|_| {
                             VObjectError::InvalidData(
@@ -201,12 +211,14 @@ impl RRuleIterator {
                                 "BYWEEKNO in RRULE must have value(s) from 1 to 53, or -53 to -1!".to_owned(),
                             ));
                         }
-                        wns.push(wn);
+                        if !wns.contains(&wn) {
+                            wns.push(wn);
+                        }
                     }
                     by_week_no = Some(wns);
                 }
                 "BYMONTH" => {
-                    let mut ms = Vec::with_capacity(vals.len());
+                    let mut ms = Vec::with_capacity(vals.len().min(12));
                     for v in vals {
                         let m = v.parse::<i8>().map_err(|_| {
                             VObjectError::InvalidData(
@@ -218,17 +230,21 @@ impl RRuleIterator {
                                 "BYMONTH in RRULE must have value(s) between 1 and 12!".to_owned(),
                             ));
                         }
-                        ms.push(m);
+                        if !ms.contains(&m) {
+                            ms.push(m);
+                        }
                     }
                     by_month = Some(ms);
                 }
                 "BYSETPOS" => {
-                    let mut sps = Vec::with_capacity(vals.len());
+                    let mut sps = Vec::with_capacity(vals.len().min(732));
                     for v in vals {
                         let sp = v
                             .parse::<i16>()
                             .map_err(|_| VObjectError::InvalidData(format!("Invalid BYSETPOS value: {v}")))?;
-                        sps.push(sp);
+                        if !sps.contains(&sp) {
+                            sps.push(sp);
+                        }
                     }
                     by_set_pos = Some(sps);
                 }
@@ -262,8 +278,20 @@ impl RRuleIterator {
             by_set_pos,
             week_start,
             counter: 0,
+            steps_used: 0,
             limits,
         })
+    }
+
+    fn charge_step(&mut self, context: &str) -> Result<(), VObjectError> {
+        self.steps_used = self.steps_used.saturating_add(1);
+        if self.steps_used > self.limits.max_rrule_steps {
+            return Err(VObjectError::LimitExceeded {
+                limit: "max_rrule_steps",
+                detail: format!("{context} exceeded {} steps", self.limits.max_rrule_steps),
+            });
+        }
+        Ok(())
     }
 
     /// Returns the current occurrence, or `None` if exhausted.
@@ -281,12 +309,19 @@ impl RRuleIterator {
         self.counter
     }
 
-    /// Returns `true` if the iterator points at a valid occurrence.
+    /// Returns `true` if the iterator points at a valid occurrence within configured [`Limits`].
     #[must_use]
     pub fn valid(&self) -> bool {
+        if self.counter >= self.limits.max_recurrences {
+            return false;
+        }
         let Some(ref cur) = self.current_date else {
             return false;
         };
+        let year = cur.year();
+        if year < self.limits.min_year || year > self.limits.max_year {
+            return false;
+        }
         if let Some(c) = self.count {
             return self.counter < c;
         }
@@ -300,6 +335,7 @@ impl RRuleIterator {
     pub fn rewind(&mut self) {
         self.current_date = Some(self.start_date.clone());
         self.counter = 0;
+        self.steps_used = 0;
         self.hour_jump = 0;
     }
 
@@ -311,34 +347,27 @@ impl RRuleIterator {
 
     /// Advances the iterator until `current() >= dt` (or exhausted), bounded by `max_rrule_steps`.
     pub fn fast_forward(&mut self, dt: &ZonedDateTime) -> Result<(), VObjectError> {
-        let mut steps = 0usize;
         while self.valid()
             && self
                 .current_date
                 .as_ref()
                 .is_some_and(|c| c.timestamp() < dt.timestamp())
         {
-            steps += 1;
-            if steps > self.limits.max_rrule_steps {
-                return Err(VObjectError::LimitExceeded {
-                    limit: "max_rrule_steps",
-                    detail: format!(
-                        "RRULE fast_forward exceeded {} steps",
-                        self.limits.max_rrule_steps
-                    ),
-                });
-            }
+            self.charge_step("RRULE fast_forward")?;
             self.advance()?;
         }
         Ok(())
     }
 
-    /// Advances to the next occurrence.
+    /// Advances to the next occurrence, enforcing cumulative `max_rrule_steps` and monotonic
+    /// forward progress.
     pub fn advance(&mut self) -> Result<(), VObjectError> {
-        if self.current_date.is_none() {
+        let Some(prev) = self.current_date.clone() else {
             self.counter += 1;
             return Ok(());
-        }
+        };
+        self.charge_step("RRULE advance")?;
+        let had_hour_jump = self.hour_jump != 0;
         match self.frequency {
             Frequency::Hourly => self.next_hourly(),
             Frequency::Daily => self.next_daily()?,
@@ -347,6 +376,14 @@ impl RRuleIterator {
             Frequency::Yearly => self.next_yearly()?,
             Frequency::Secondly => self.next_subhourly(1),
             Frequency::Minutely => self.next_subhourly(60),
+        }
+        // Guarantee strict forward progress so no malformed rule or overflow can stall.
+        if let Some(ref next) = self.current_date {
+            let made_progress =
+                next.timestamp() > prev.timestamp() || (had_hour_jump && next.datetime() > prev.datetime());
+            if !made_progress || next.year() > self.limits.max_year {
+                self.current_date = None;
+            }
         }
         self.counter += 1;
         Ok(())
@@ -389,7 +426,7 @@ impl RRuleIterator {
         let rem_mins = total_mins.rem_euclid(1440);
         let new_h = (rem_mins / 60) as i8;
         let new_m = (rem_mins % 60) as i8;
-        let Ok(new_date) = prev.date().checked_add(jiff::Span::new().days(add_days)) else {
+        let Some(new_date) = add_days_safe(prev.date(), add_days) else {
             self.current_date = None;
             return;
         };
@@ -424,24 +461,17 @@ impl RRuleIterator {
         };
         let tz = cur.time_zone().clone();
         if self.by_hour.is_none() && self.by_day.is_none() {
-            let new_date = cur.date().checked_add(jiff::Span::new().days(self.interval)).ok();
+            let new_date = add_days_safe(cur.date(), self.interval);
             self.current_date = new_date.and_then(|d| self.set_civil_date_with_start_time(d, &tz));
             return Ok(());
         }
 
         let rec_days = self.get_days();
-        let mut steps = 0usize;
         loop {
-            steps += 1;
-            if steps > self.limits.max_rrule_steps {
-                return Err(VObjectError::LimitExceeded {
-                    limit: "max_rrule_steps",
-                    detail: format!("RRULE daily scan exceeded {} steps", self.limits.max_rrule_steps),
-                });
-            }
+            self.charge_step("RRULE daily scan")?;
             if self.by_hour.is_some() {
                 if cur.hour() == 23 {
-                    let Ok(d) = cur.date().checked_add(jiff::Span::new().days(self.interval - 1)) else {
+                    let Some(d) = add_days_safe(cur.date(), self.interval - 1) else {
                         self.current_date = None;
                         return Ok(());
                     };
@@ -457,7 +487,7 @@ impl RRuleIterator {
                 };
                 cur = next;
             } else {
-                let Ok(d) = cur.date().checked_add(jiff::Span::new().days(self.interval)) else {
+                let Some(d) = add_days_safe(cur.date(), self.interval) else {
                     self.current_date = None;
                     return Ok(());
                 };
@@ -468,7 +498,7 @@ impl RRuleIterator {
                 cur = z;
             }
 
-            if cur.timestamp().as_second() > DATE_UPPER_LIMIT {
+            if cur.year() > self.limits.max_year || cur.timestamp().as_second() > DATE_UPPER_LIMIT {
                 self.current_date = None;
                 return Ok(());
             }
@@ -494,26 +524,19 @@ impl RRuleIterator {
         };
         let tz = cur.time_zone().clone();
         if self.by_hour.is_none() && self.by_day.is_none() {
-            let new_date = cur
-                .date()
-                .checked_add(jiff::Span::new().days(self.interval.saturating_mul(7)))
-                .ok();
+            let new_date = self
+                .interval
+                .checked_mul(7)
+                .and_then(|days| add_days_safe(cur.date(), days));
             self.current_date = new_date.and_then(|d| self.set_civil_date_with_start_time(d, &tz));
             return Ok(());
         }
 
         let rec_days = self.get_days();
         let first_day = self.week_start;
-        let mut steps = 0usize;
 
         loop {
-            steps += 1;
-            if steps > self.limits.max_rrule_steps {
-                return Err(VObjectError::LimitExceeded {
-                    limit: "max_rrule_steps",
-                    detail: format!("RRULE weekly scan exceeded {} steps", self.limits.max_rrule_steps),
-                });
-            }
+            self.charge_step("RRULE weekly scan")?;
             if self.by_hour.is_some() {
                 let Ok(next) = cur.checked_add(SignedDuration::from_hours(1)) else {
                     self.current_date = None;
@@ -521,7 +544,7 @@ impl RRuleIterator {
                 };
                 cur = next;
             } else {
-                let Ok(d) = cur.date().checked_add(jiff::Span::new().days(1)) else {
+                let Some(d) = add_days_safe(cur.date(), 1) else {
                     self.current_date = None;
                     return Ok(());
                 };
@@ -536,9 +559,9 @@ impl RRuleIterator {
             let cur_hour = cur.hour();
 
             if cur_day == first_day && (self.by_hour.is_none() || cur_hour == 0) {
-                let Ok(d) = cur
-                    .date()
-                    .checked_add(jiff::Span::new().days((self.interval - 1).saturating_mul(7)))
+                let Some(d) = (self.interval - 1)
+                    .checked_mul(7)
+                    .and_then(|days| add_days_safe(cur.date(), days))
                 else {
                     self.current_date = None;
                     return Ok(());
@@ -550,7 +573,7 @@ impl RRuleIterator {
                 cur = z;
             }
 
-            if cur.timestamp().as_second() > DATE_UPPER_LIMIT {
+            if cur.year() > self.limits.max_year || cur.timestamp().as_second() > DATE_UPPER_LIMIT {
                 self.current_date = None;
                 return Ok(());
             }
@@ -575,54 +598,62 @@ impl RRuleIterator {
         };
         let tz = cur.time_zone().clone();
         let mut current_day = cur.day();
+        let max_year = i32::from(self.limits.max_year);
+        let interval_i32 = i32::try_from(self.interval).unwrap_or(i32::MAX);
 
         if self.by_month_day.is_none() && self.by_day.is_none() {
-            let mut y = cur.year() as i32;
-            let mut m = cur.month() as i32;
-            let mut steps = 0usize;
+            let mut y = i32::from(cur.year());
+            let mut m = i32::from(cur.month());
             loop {
-                steps += 1;
-                if steps > self.limits.max_rrule_steps {
-                    return Err(VObjectError::LimitExceeded {
-                        limit: "max_rrule_steps",
-                        detail: "RRULE monthly scan exceeded step limit".to_owned(),
-                    });
-                }
-                let total_m = (y * 12 + (m - 1)) + self.interval as i32;
+                self.charge_step("RRULE monthly scan")?;
+                let Some(total_m) = y
+                    .checked_mul(12)
+                    .and_then(|v| v.checked_add(m - 1))
+                    .and_then(|v| v.checked_add(interval_i32))
+                else {
+                    self.current_date = None;
+                    return Ok(());
+                };
                 y = total_m.div_euclid(12);
                 m = total_m.rem_euclid(12) + 1;
-                if y > 9999 {
+                if y > max_year {
                     self.current_date = None;
                     return Ok(());
                 }
-                if let Ok(d) = Date::new(y as i16, m as i8, current_day) {
+                if let Ok(y16) = i16::try_from(y)
+                    && let Ok(d) = Date::new(y16, m as i8, current_day)
+                {
                     self.current_date = self.set_civil_date_with_start_time(d, &tz);
                     return Ok(());
                 }
             }
         }
 
-        let mut steps = 0usize;
         let selected: i8 = loop {
-            steps += 1;
-            if steps > self.limits.max_rrule_steps {
-                return Err(VObjectError::LimitExceeded {
-                    limit: "max_rrule_steps",
-                    detail: "RRULE monthly expansion exceeded step limit".to_owned(),
-                });
-            }
+            self.charge_step("RRULE monthly expansion")?;
             let occurrences = self.get_monthly_occurrences(cur.year(), cur.month());
             if let Some(&occ) = occurrences.iter().find(|&&d| d > current_day) {
                 break occ;
             }
-            let total_m = (cur.year() as i32 * 12 + (cur.month() as i32 - 1)) + self.interval as i32;
+            let Some(total_m) = i32::from(cur.year())
+                .checked_mul(12)
+                .and_then(|v| v.checked_add(i32::from(cur.month()) - 1))
+                .and_then(|v| v.checked_add(interval_i32))
+            else {
+                self.current_date = None;
+                return Ok(());
+            };
             let ny = total_m.div_euclid(12);
             let nm = total_m.rem_euclid(12) + 1;
-            if ny > 9999 {
+            if ny > max_year {
                 self.current_date = None;
                 return Ok(());
             }
-            let Ok(d1) = Date::new(ny as i16, nm as i8, 1) else {
+            let Ok(ny16) = i16::try_from(ny) else {
+                self.current_date = None;
+                return Ok(());
+            };
+            let Ok(d1) = Date::new(ny16, nm as i8, 1) else {
                 self.current_date = None;
                 return Ok(());
             };
@@ -639,7 +670,7 @@ impl RRuleIterator {
                 self.current_date = Some(cur);
                 return Ok(());
             }
-            if cur.timestamp().as_second() > DATE_UPPER_LIMIT {
+            if cur.year() > self.limits.max_year || cur.timestamp().as_second() > DATE_UPPER_LIMIT {
                 self.current_date = None;
                 return Ok(());
             }
@@ -659,35 +690,40 @@ impl RRuleIterator {
         };
         let tz = cur.time_zone().clone();
         let mut cur_month = cur.month();
-        let mut cur_year = cur.year() as i32;
+        let mut cur_year = i32::from(cur.year());
         let mut cur_day = cur.day();
+        let max_year = i32::from(self.limits.max_year);
+        let interval_i32 = i32::try_from(self.interval).unwrap_or(i32::MAX);
 
         if self.by_month.is_none() {
             // Leap day Feb 29 handling.
             if cur_month == 2 && cur_day == 29 {
-                let mut counter = 0i64;
+                let mut counter = 0i32;
                 loop {
-                    counter += 1;
-                    if counter as usize > self.limits.max_rrule_steps {
-                        return Err(VObjectError::LimitExceeded {
-                            limit: "max_rrule_steps",
-                            detail: "RRULE leap-year scan exceeded step limit".to_owned(),
-                        });
-                    }
-                    let ny = cur_year + (self.interval * counter) as i32;
-                    if ny > 9999 {
+                    self.charge_step("RRULE leap-year scan")?;
+                    counter = counter.saturating_add(1);
+                    let Some(ny) = interval_i32
+                        .checked_mul(counter)
+                        .and_then(|delta| cur_year.checked_add(delta))
+                    else {
+                        self.current_date = None;
+                        return Ok(());
+                    };
+                    if ny > max_year {
                         self.current_date = None;
                         return Ok(());
                     }
-                    if let Ok(d) = Date::new(ny as i16, 2, 29) {
+                    if let Ok(ny16) = i16::try_from(ny)
+                        && let Ok(d) = Date::new(ny16, 2, 29)
+                    {
                         self.current_date = self.set_civil_date_with_start_time(d, &tz);
                         return Ok(());
                     }
                 }
             }
 
-            if let Some(ref by_week_no) = self.by_week_no {
-                let day_offsets: Vec<u8> = if let Some(ref by_day) = self.by_day {
+            if let Some(by_week_no) = self.by_week_no.clone() {
+                let mut day_offsets: Vec<u8> = if let Some(ref by_day) = self.by_day {
                     by_day
                         .iter()
                         .filter_map(|d| split_byday(d).and_then(|(_, code)| day_code_to_w(code)))
@@ -695,35 +731,46 @@ impl RRuleIterator {
                 } else {
                     vec![1]
                 };
-                let mut steps = 0usize;
+                day_offsets.sort_unstable();
+                day_offsets.dedup();
                 loop {
-                    steps += 1;
-                    if steps > self.limits.max_rrule_steps || cur_year > 9999 {
+                    if cur_year > max_year {
                         self.current_date = None;
                         return Ok(());
                     }
-                    let mut check_dates: Vec<ZonedDateTime> = Vec::new();
-                    for &wn in by_week_no {
+                    let Ok(cy16) = i16::try_from(cur_year) else {
+                        self.current_date = None;
+                        return Ok(());
+                    };
+                    let mut best: Option<ZonedDateTime> = None;
+                    for &wn in &by_week_no {
                         for &dow in &day_offsets {
-                            if let Some(d) = iso_week_date(cur_year as i16, wn, dow)
+                            self.charge_step("RRULE yearly week scan")?;
+                            if let Some(d) = iso_week_date(cy16, wn, dow)
+                                && d.year() <= self.limits.max_year
                                 && let Ok(z) =
                                     CivilDateTime::from_parts(d, cur.time()).to_zoned_datetime(tz.clone())
                                 && z.timestamp() > cur.timestamp()
+                                && best.as_ref().is_none_or(|b| z.timestamp() < b.timestamp())
                             {
-                                check_dates.push(z);
+                                best = Some(z);
                             }
                         }
                     }
-                    if let Some(best) = check_dates.into_iter().min_by_key(|z| z.timestamp()) {
-                        self.current_date = Some(best);
+                    if let Some(found) = best {
+                        self.current_date = Some(found);
                         return Ok(());
                     }
-                    cur_year += self.interval as i32;
+                    let Some(ny) = cur_year.checked_add(interval_i32) else {
+                        self.current_date = None;
+                        return Ok(());
+                    };
+                    cur_year = ny;
                 }
             }
 
-            if let Some(ref by_year_day) = self.by_year_day {
-                let day_offsets: Vec<u8> = if let Some(ref by_day) = self.by_day {
+            if let Some(by_year_day) = self.by_year_day.clone() {
+                let mut day_offsets: Vec<u8> = if let Some(ref by_day) = self.by_day {
                     by_day
                         .iter()
                         .filter_map(|d| split_byday(d).and_then(|(_, code)| day_code_to_iso_n(code)))
@@ -731,67 +778,79 @@ impl RRuleIterator {
                 } else {
                     vec![1, 2, 3, 4, 5, 6, 7]
                 };
-                let mut steps = 0usize;
+                day_offsets.sort_unstable();
+                day_offsets.dedup();
                 loop {
-                    steps += 1;
-                    if steps > self.limits.max_rrule_steps || cur_year > 9999 {
+                    if cur_year > max_year {
                         self.current_date = None;
                         return Ok(());
                     }
-                    let mut check_dates: Vec<ZonedDateTime> = Vec::new();
-                    for &yd in by_year_day {
+                    let Ok(cy16) = i16::try_from(cur_year) else {
+                        self.current_date = None;
+                        return Ok(());
+                    };
+                    let mut best: Option<ZonedDateTime> = None;
+                    for &yd in &by_year_day {
+                        self.charge_step("RRULE yearly yearday scan")?;
                         let date_opt = if yd > 0 {
-                            Date::new(cur_year as i16, 1, 1).ok().and_then(|jan1| {
-                                jan1.checked_add(jiff::Span::new().days((yd - 1) as i64)).ok()
-                            })
+                            Date::new(cy16, 1, 1)
+                                .ok()
+                                .and_then(|jan1| add_days_safe(jan1, i64::from(yd - 1)))
                         } else {
-                            Date::new(cur_year as i16, 12, 31).ok().and_then(|dec31| {
-                                dec31.checked_sub(jiff::Span::new().days((-(yd + 1)) as i64)).ok()
-                            })
+                            Date::new(cy16, 12, 31)
+                                .ok()
+                                .and_then(|dec31| add_days_safe(dec31, i64::from(yd + 1)))
                         };
                         if let Some(d) = date_opt
+                            && d.year() == cy16
                             && let Ok(z) =
                                 CivilDateTime::from_parts(d, cur.time()).to_zoned_datetime(tz.clone())
                             && z.timestamp() > cur.timestamp()
                             && day_offsets.contains(&weekday_to_iso_n(z.weekday()))
+                            && best.as_ref().is_none_or(|b| z.timestamp() < b.timestamp())
                         {
-                            check_dates.push(z);
+                            best = Some(z);
                         }
                     }
-                    if let Some(best) = check_dates.into_iter().min_by_key(|z| z.timestamp()) {
-                        self.current_date = Some(best);
+                    if let Some(found) = best {
+                        self.current_date = Some(found);
                         return Ok(());
                     }
-                    cur_year += self.interval as i32;
+                    let Some(ny) = cur_year.checked_add(interval_i32) else {
+                        self.current_date = None;
+                        return Ok(());
+                    };
+                    cur_year = ny;
                 }
             }
 
-            let ny = cur_year + self.interval as i32;
-            if ny > 9999 {
+            let Some(ny) = cur_year.checked_add(interval_i32) else {
+                self.current_date = None;
+                return Ok(());
+            };
+            if ny > max_year {
                 self.current_date = None;
                 return Ok(());
             }
-            self.current_date = Date::new(ny as i16, cur_month, cur_day)
+            self.current_date = i16::try_from(ny)
                 .ok()
+                .and_then(|ny16| Date::new(ny16, cur_month, cur_day).ok())
                 .and_then(|d| self.set_civil_date_with_start_time(d, &tz));
             return Ok(());
         }
 
         // BYMONTH is set.
-        let by_months = self.by_month.as_deref().unwrap_or(&[]);
+        let by_months = self.by_month.clone().unwrap_or_default();
         let mut advanced_to_new_month = false;
 
         if self.by_day.is_some() || self.by_month_day.is_some() {
-            let mut steps = 0usize;
             let selected: i8 = loop {
-                steps += 1;
-                if steps > self.limits.max_rrule_steps {
-                    return Err(VObjectError::LimitExceeded {
-                        limit: "max_rrule_steps",
-                        detail: "RRULE yearly expansion exceeded step limit".to_owned(),
-                    });
-                }
-                let occurrences = self.get_monthly_occurrences(cur_year as i16, cur_month);
+                self.charge_step("RRULE yearly expansion")?;
+                let Ok(cy16) = i16::try_from(cur_year) else {
+                    self.current_date = None;
+                    return Ok(());
+                };
+                let occurrences = self.get_monthly_occurrences(cy16, cur_month);
                 if let Some(&occ) = occurrences
                     .iter()
                     .find(|&&d| (d > cur_day || advanced_to_new_month) && by_months.contains(&cur_month))
@@ -801,12 +860,17 @@ impl RRuleIterator {
                 cur_day = 1;
                 advanced_to_new_month = true;
                 loop {
+                    self.charge_step("RRULE yearly month scan")?;
                     cur_month += 1;
                     if cur_month > 12 {
-                        cur_year += self.interval as i32;
+                        let Some(ny) = cur_year.checked_add(interval_i32) else {
+                            self.current_date = None;
+                            return Ok(());
+                        };
+                        cur_year = ny;
                         cur_month = 1;
                     }
-                    if cur_year > 9999 {
+                    if cur_year > max_year {
                         self.current_date = None;
                         return Ok(());
                     }
@@ -815,20 +879,26 @@ impl RRuleIterator {
                     }
                 }
             };
-            self.current_date = Date::new(cur_year as i16, cur_month, selected)
+            self.current_date = i16::try_from(cur_year)
                 .ok()
+                .and_then(|cy16| Date::new(cy16, cur_month, selected).ok())
                 .and_then(|d| self.set_civil_date_with_start_time(d, &tz));
             return Ok(());
         }
 
         // BYMONTH only (no BYDAY / BYMONTHDAY).
         loop {
+            self.charge_step("RRULE yearly month scan")?;
             cur_month += 1;
             if cur_month > 12 {
-                cur_year += self.interval as i32;
+                let Some(ny) = cur_year.checked_add(interval_i32) else {
+                    self.current_date = None;
+                    return Ok(());
+                };
+                cur_year = ny;
                 cur_month = 1;
             }
-            if cur_year > 9999 {
+            if cur_year > max_year {
                 self.current_date = None;
                 return Ok(());
             }
@@ -836,8 +906,9 @@ impl RRuleIterator {
                 break;
             }
         }
-        self.current_date = Date::new(cur_year as i16, cur_month, cur_day)
+        self.current_date = i16::try_from(cur_year)
             .ok()
+            .and_then(|cy16| Date::new(cy16, cur_month, cur_day).ok())
             .and_then(|d| self.set_civil_date_with_start_time(d, &tz));
         Ok(())
     }
@@ -1075,6 +1146,7 @@ pub struct EventIterator {
     event_duration_secs: i64,
     recur: InnerRecur,
     counter: usize,
+    steps_used: usize,
     current_date: Option<ZonedDateTime>,
     next_date: Option<ZonedDateTime>,
     current_override: Option<usize>,
@@ -1192,6 +1264,7 @@ impl EventIterator {
             event_duration_secs,
             recur,
             counter: 0,
+            steps_used: 0,
             current_date: None,
             next_date: None,
             current_override: None,
@@ -1221,9 +1294,21 @@ impl EventIterator {
             }
         }
         self.counter = 0;
+        self.steps_used = 0;
         self.current_override = None;
         self.next_date = None;
         self.advance(vcalendar)
+    }
+
+    fn charge_step(&mut self, context: &str) -> Result<(), VObjectError> {
+        self.steps_used = self.steps_used.saturating_add(1);
+        if self.steps_used > self.limits.max_rrule_steps {
+            return Err(VObjectError::LimitExceeded {
+                limit: "max_rrule_steps",
+                detail: format!("{context} exceeded {} steps", self.limits.max_rrule_steps),
+            });
+        }
+        Ok(())
     }
 
     /// Returns `true` if the iterator currently points to a valid instance, enforcing
@@ -1303,15 +1388,8 @@ impl EventIterator {
             Some(saved)
         } else {
             let mut candidate = None;
-            let mut steps = 0usize;
             while self.recur.valid() {
-                steps += 1;
-                if steps > self.limits.max_rrule_steps {
-                    return Err(VObjectError::LimitExceeded {
-                        limit: "max_rrule_steps",
-                        detail: "EventIterator exception scan exceeded step limit".to_owned(),
-                    });
-                }
+                self.charge_step("EventIterator exception scan")?;
                 let d = self.recur.current();
                 self.recur.advance()?;
                 if let Some(dt) = d
@@ -1358,21 +1436,11 @@ impl EventIterator {
         target: &ZonedDateTime,
         vcalendar: Option<&Component>,
     ) -> Result<(), VObjectError> {
-        let mut steps = 0usize;
         while self.valid()? {
             if let Some(end) = self.dt_end(vcalendar)?
                 && end.timestamp() <= target.timestamp()
             {
-                steps += 1;
-                if steps > self.limits.max_rrule_steps {
-                    return Err(VObjectError::LimitExceeded {
-                        limit: "max_rrule_steps",
-                        detail: format!(
-                            "EventIterator fast_forward exceeded {} steps",
-                            self.limits.max_rrule_steps
-                        ),
-                    });
-                }
+                self.charge_step("EventIterator fast_forward")?;
                 self.advance(vcalendar)?;
                 continue;
             }
@@ -1445,6 +1513,22 @@ pub fn expand_vcalendar(
         }
     }
 
+    let mut total_instances = 0usize;
+    let mut total_props: usize = new_children
+        .iter()
+        .map(|c| match c {
+            Child::Property(_) => 1,
+            Child::Component(comp) => count_component_properties(comp),
+        })
+        .sum();
+    let mut total_bytes: usize = new_children
+        .iter()
+        .map(|c| match c {
+            Child::Property(p) => crate::util::estimate_property_bytes(p),
+            Child::Component(comp) => estimate_component_bytes(comp),
+        })
+        .sum();
+
     for uid in recurring_order {
         let Some(events) = recurring_map.remove(&uid) else {
             continue;
@@ -1465,6 +1549,28 @@ pub fn expand_vcalendar(
             if let Some(ev_end) = it.dt_end(Some(&calendar.root))?
                 && ev_end.timestamp() > start.timestamp()
             {
+                total_instances += 1;
+                if total_instances > limits.max_recurrences {
+                    return Err(VObjectError::MaxInstancesExceeded(limits.max_recurrences));
+                }
+                let src = match it.current_override {
+                    Some(idx) => &it.overridden_events[idx],
+                    None => &it.master_event,
+                };
+                total_props = total_props.saturating_add(count_component_properties(src));
+                total_bytes = total_bytes.saturating_add(estimate_component_bytes(src));
+                if total_props > limits.max_properties {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_properties",
+                        detail: format!("expanded calendar exceeded {} properties", limits.max_properties),
+                    });
+                }
+                if total_bytes > limits.max_input_bytes {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_input_bytes",
+                        detail: format!("expanded calendar exceeded {} bytes", limits.max_input_bytes),
+                    });
+                }
                 let mut ev = it.event_object(Some(&calendar.root))?;
                 strip_timezones(&mut ev, &tz, Some(&calendar.root))?;
                 new_children.push(Child::Component(ev));
@@ -1724,6 +1830,11 @@ pub fn vavailability_is_in_time_range(
         (Some(_), None) => true,
     };
     Ok(cond1 && cond2)
+}
+
+fn add_days_safe(date: Date, days: i64) -> Option<Date> {
+    let span = jiff::Span::new().try_days(days).ok()?;
+    date.checked_add(span).ok()
 }
 
 fn split_byday(s: &str) -> Option<(&str, &str)> {

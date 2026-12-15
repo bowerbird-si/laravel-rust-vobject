@@ -2,6 +2,8 @@
 //!
 //! Provenance: translated from `sabre/vobject` 5.0.0 (`BSD-3-Clause`) and `sabre/xml` 4.1.0 (`BSD-3-Clause`).
 
+use std::collections::HashMap;
+
 use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
 use quick_xml::{NsReader, Writer as XmlWriter};
 use serde_json::Value;
@@ -11,6 +13,7 @@ use crate::error::VObjectError;
 use crate::limits::Limits;
 use crate::model::{Child, Component, Document, Parameter, Property, PropertyValue, ValueType};
 use crate::parser_json::property_json_values;
+use crate::util::decode_base64_bounded;
 
 /// RFC 6321 xCal XML namespace.
 pub const XCAL_NAMESPACE: &str = "urn:ietf:params:xml:ns:icalendar-2.0";
@@ -20,18 +23,72 @@ pub const XCARD_NAMESPACE: &str = "urn:ietf:params:xml:ns:vcard-4.0";
 
 #[derive(Debug, Clone)]
 struct XmlNode {
-    ns: String,
+    ns_id: u32,
     name: String,
     attrs: Vec<(String, String)>,
     children: Vec<XmlNode>,
     text: String,
 }
 
+#[derive(Debug, Default)]
+struct NsPool {
+    uris: Vec<String>,
+    index: HashMap<String, u32>,
+}
+
+impl NsPool {
+    fn new() -> Self {
+        let mut pool = Self {
+            uris: Vec::new(),
+            index: HashMap::new(),
+        };
+        let _ = pool.intern("", &mut 0, usize::MAX);
+        pool
+    }
+
+    fn intern(&mut self, uri: &str, bytes_used: &mut usize, max_bytes: usize) -> Result<u32, VObjectError> {
+        if let Some(&id) = self.index.get(uri) {
+            return Ok(id);
+        }
+        *bytes_used = bytes_used.saturating_add(uri.len().saturating_add(16));
+        if *bytes_used > max_bytes {
+            return Err(VObjectError::LimitExceeded {
+                limit: "max_input_bytes",
+                detail: "XML retained string budget exceeded".to_owned(),
+            });
+        }
+        let id = u32::try_from(self.uris.len()).unwrap_or(u32::MAX);
+        self.uris.push(uri.to_owned());
+        self.index.insert(uri.to_owned(), id);
+        Ok(id)
+    }
+
+    fn get(&self, id: u32) -> &str {
+        self.uris.get(id as usize).map_or("", String::as_str)
+    }
+}
+
 /// Parses an xCal or xCard XML string into a [`Document`] without external entity resolution.
 ///
-/// Rejects `<!DOCTYPE` declarations and enforces [`Limits`] on input size, XML depth, component
-/// nesting, and node counts. Mirrors PHP's `Reader::readXML` and `Parser\XML::parse`.
+/// Rejects `<!DOCTYPE` declarations and enforces [`Limits`] on input size, XML depth, node counts,
+/// retained memory, and component/property counts. Mirrors PHP's `Reader::readXML` and
+/// `Parser\XML::parse`.
 pub fn parse_xml(input: &str, limits: Limits) -> Result<Document, VObjectError> {
+    parse_xml_mode(input, limits, false, false)
+}
+
+/// Parses a single xCal or xCard XML document strictly (rejecting extra sibling `<vcalendar>` or
+/// `<vcard>` elements, empty wrappers, and malformed base64 binary payloads).
+pub fn parse_xml_strict(input: &str, limits: Limits) -> Result<Document, VObjectError> {
+    parse_xml_mode(input, limits, true, true)
+}
+
+fn parse_xml_mode(
+    input: &str,
+    limits: Limits,
+    single_doc: bool,
+    strict_binary: bool,
+) -> Result<Document, VObjectError> {
     if input.len() > limits.max_input_bytes {
         return Err(VObjectError::LimitExceeded {
             limit: "max_input_bytes",
@@ -48,53 +105,66 @@ pub fn parse_xml(input: &str, limits: Limits) -> Result<Document, VObjectError> 
         ));
     }
 
-    let root = parse_xml_tree(input, limits)?;
+    let (root, pool) = parse_xml_tree(input, limits)?;
     let mut comp_count = 1usize;
     let mut prop_count = 0usize;
+    let root_ns = pool.get(root.ns_id);
 
-    if root.ns == XCAL_NAMESPACE && root.name == "icalendar" {
+    if root_ns == XCAL_NAMESPACE && root.name == "icalendar" {
+        if single_doc && root.children.len() != 1 {
+            return Err(VObjectError::Parse(
+                "xCal wrapper must contain exactly one <vcalendar> element".to_owned(),
+            ));
+        }
         let mut doc = Document::new_vcalendar_empty();
         if let Some(vcal_node) = root.children.first() {
-            parse_xcal_children(
-                &doc,
-                vcal_node,
-                &mut doc.root.clone(),
-                1,
-                &mut comp_count,
-                &mut prop_count,
-                limits,
-            )?;
-            // Re-run directly into a Component and assign to doc.root.
+            if single_doc && (pool.get(vcal_node.ns_id) != XCAL_NAMESPACE || vcal_node.name != "vcalendar") {
+                return Err(VObjectError::Parse(
+                    "xCal wrapper child must be <vcalendar>".to_owned(),
+                ));
+            }
             let mut root_comp = Component::new("VCALENDAR");
-            comp_count = 1;
-            prop_count = 0;
             parse_xcal_children(
                 &doc,
                 vcal_node,
+                &pool,
                 &mut root_comp,
                 1,
                 &mut comp_count,
                 &mut prop_count,
                 limits,
+                strict_binary,
             )?;
             doc.root = root_comp;
         }
         return Ok(doc);
     }
 
-    if root.ns == XCARD_NAMESPACE && root.name == "vcards" {
+    if root_ns == XCARD_NAMESPACE && root.name == "vcards" {
+        if single_doc && root.children.len() != 1 {
+            return Err(VObjectError::Parse(
+                "xCard wrapper must contain exactly one <vcard> element".to_owned(),
+            ));
+        }
         let mut doc = Document::new_vcard_empty();
         if let Some(vcard_node) = root.children.first() {
+            if single_doc && (pool.get(vcard_node.ns_id) != XCARD_NAMESPACE || vcard_node.name != "vcard") {
+                return Err(VObjectError::Parse(
+                    "xCard wrapper child must be <vcard>".to_owned(),
+                ));
+            }
             doc.root
                 .add_property(Property::new("VERSION", "4.0", ValueType::FlatText));
             let mut props_target = doc.root.clone();
             parse_xml_properties(
                 &doc,
                 &vcard_node.children,
+                &pool,
                 &mut props_target,
                 "",
                 &mut prop_count,
                 limits,
+                strict_binary,
             )?;
             doc.root = props_target;
         }
@@ -104,27 +174,29 @@ pub fn parse_xml(input: &str, limits: Limits) -> Result<Document, VObjectError> 
     Err(VObjectError::Parse("Unsupported XML standard".to_owned()))
 }
 
-fn parse_xml_tree(input: &str, limits: Limits) -> Result<XmlNode, VObjectError> {
+fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObjectError> {
     let mut reader = NsReader::from_str(input);
     reader.config_mut().check_end_names = true;
 
+    let mut pool = NsPool::new();
     let mut stack: Vec<XmlNode> = Vec::new();
     let mut root: Option<XmlNode> = None;
     let mut buf = Vec::new();
+    let mut node_count = 0usize;
+    let mut bytes_used = 0usize;
+    let max_nodes = limits
+        .max_properties
+        .saturating_add(limits.max_components)
+        .saturating_mul(8)
+        .max(4096);
+    let max_retained_bytes = limits.max_input_bytes.saturating_mul(2).max(64 * 1024);
+    let max_attrs_per_elem = limits.max_parameters_per_property.saturating_add(8);
 
     loop {
         buf.clear();
         let (ns_res, event) = reader
             .read_resolved_event_into(&mut buf)
             .map_err(|e| VObjectError::Xml(e.to_string()))?;
-        let ns_str = match ns_res {
-            quick_xml::name::ResolveResult::Bound(n) => {
-                std::str::from_utf8(n.as_ref()).unwrap_or("").to_owned()
-            }
-            quick_xml::name::ResolveResult::Unbound | quick_xml::name::ResolveResult::Unknown(_) => {
-                String::new()
-            }
-        };
 
         match event {
             Event::DocType(_) => {
@@ -139,7 +211,18 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<XmlNode, VObjectError> 
                         detail: format!("XML depth exceeded {}", limits.max_xml_depth),
                     });
                 }
-                let node = start_to_node(ns_str, &e)?;
+                if stack.is_empty() && root.is_some() {
+                    return Err(VObjectError::Xml("multiple XML root elements".to_owned()));
+                }
+                node_count += 1;
+                if node_count > max_nodes {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_properties",
+                        detail: format!("XML element count exceeded {max_nodes}"),
+                    });
+                }
+                let ns_id = intern_ns_res(&mut pool, ns_res, &mut bytes_used, max_retained_bytes)?;
+                let node = start_to_node(ns_id, &e, max_attrs_per_elem, &mut bytes_used, max_retained_bytes)?;
                 stack.push(node);
             }
             Event::Empty(e) => {
@@ -149,7 +232,18 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<XmlNode, VObjectError> 
                         detail: format!("XML depth exceeded {}", limits.max_xml_depth),
                     });
                 }
-                let node = start_to_node(ns_str, &e)?;
+                if stack.is_empty() && root.is_some() {
+                    return Err(VObjectError::Xml("multiple XML root elements".to_owned()));
+                }
+                node_count += 1;
+                if node_count > max_nodes {
+                    return Err(VObjectError::LimitExceeded {
+                        limit: "max_properties",
+                        detail: format!("XML element count exceeded {max_nodes}"),
+                    });
+                }
+                let ns_id = intern_ns_res(&mut pool, ns_res, &mut bytes_used, max_retained_bytes)?;
+                let node = start_to_node(ns_id, &e, max_attrs_per_elem, &mut bytes_used, max_retained_bytes)?;
                 if let Some(parent) = stack.last_mut() {
                     parent.children.push(node);
                 } else {
@@ -159,15 +253,59 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<XmlNode, VObjectError> 
             Event::Text(e) => {
                 if let Some(cur) = stack.last_mut() {
                     let decoded = e.decode().map_err(|err| VObjectError::Xml(err.to_string()))?;
-                    let unescaped = quick_xml::escape::unescape(&decoded)
-                        .map_err(|err| VObjectError::Xml(err.to_string()))?;
-                    cur.text.push_str(&unescaped);
+                    bytes_used = bytes_used.saturating_add(decoded.len());
+                    if bytes_used > max_retained_bytes {
+                        return Err(VObjectError::LimitExceeded {
+                            limit: "max_input_bytes",
+                            detail: "XML retained text budget exceeded".to_owned(),
+                        });
+                    }
+                    cur.text.push_str(&decoded);
+                }
+            }
+            Event::GeneralRef(e) => {
+                if let Some(cur) = stack.last_mut() {
+                    if let Some(ch) = e
+                        .resolve_char_ref()
+                        .map_err(|err| VObjectError::Xml(err.to_string()))?
+                    {
+                        bytes_used = bytes_used.saturating_add(ch.len_utf8());
+                        if bytes_used > max_retained_bytes {
+                            return Err(VObjectError::LimitExceeded {
+                                limit: "max_input_bytes",
+                                detail: "XML retained text budget exceeded".to_owned(),
+                            });
+                        }
+                        cur.text.push(ch);
+                    } else {
+                        let name = e.decode().map_err(|err| VObjectError::Xml(err.to_string()))?;
+                        let Some(resolved) = quick_xml::escape::resolve_xml_entity(&name) else {
+                            return Err(VObjectError::Xml(format!(
+                                "unsupported XML entity reference: &{name};"
+                            )));
+                        };
+                        bytes_used = bytes_used.saturating_add(resolved.len());
+                        if bytes_used > max_retained_bytes {
+                            return Err(VObjectError::LimitExceeded {
+                                limit: "max_input_bytes",
+                                detail: "XML retained text budget exceeded".to_owned(),
+                            });
+                        }
+                        cur.text.push_str(resolved);
+                    }
                 }
             }
             Event::CData(e) => {
                 if let Some(cur) = stack.last_mut() {
                     let s =
                         std::str::from_utf8(e.as_ref()).map_err(|err| VObjectError::Xml(err.to_string()))?;
+                    bytes_used = bytes_used.saturating_add(s.len());
+                    if bytes_used > max_retained_bytes {
+                        return Err(VObjectError::LimitExceeded {
+                            limit: "max_input_bytes",
+                            detail: "XML retained text budget exceeded".to_owned(),
+                        });
+                    }
                     cur.text.push_str(s);
                 }
             }
@@ -178,6 +316,9 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<XmlNode, VObjectError> 
                 if let Some(parent) = stack.last_mut() {
                     parent.children.push(finished);
                 } else {
+                    if root.is_some() {
+                        return Err(VObjectError::Xml("multiple XML root elements".to_owned()));
+                    }
                     root = Some(finished);
                 }
             }
@@ -190,14 +331,43 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<XmlNode, VObjectError> 
         return Err(VObjectError::Xml("unclosed XML element".to_owned()));
     }
 
-    root.ok_or_else(|| VObjectError::Xml("empty XML document".to_owned()))
+    let root = root.ok_or_else(|| VObjectError::Xml("empty XML document".to_owned()))?;
+    Ok((root, pool))
 }
 
-fn start_to_node(ns: String, e: &BytesStart<'_>) -> Result<XmlNode, VObjectError> {
+fn intern_ns_res(
+    pool: &mut NsPool,
+    ns_res: quick_xml::name::ResolveResult<'_>,
+    bytes_used: &mut usize,
+    max_bytes: usize,
+) -> Result<u32, VObjectError> {
+    match ns_res {
+        quick_xml::name::ResolveResult::Bound(n) => {
+            let s = std::str::from_utf8(n.as_ref()).unwrap_or("");
+            pool.intern(s, bytes_used, max_bytes)
+        }
+        quick_xml::name::ResolveResult::Unbound | quick_xml::name::ResolveResult::Unknown(_) => Ok(0),
+    }
+}
+
+fn start_to_node(
+    ns_id: u32,
+    e: &BytesStart<'_>,
+    max_attrs: usize,
+    bytes_used: &mut usize,
+    max_bytes: usize,
+) -> Result<XmlNode, VObjectError> {
     let local = e.local_name();
     let name = std::str::from_utf8(local.as_ref())
         .map_err(|err| VObjectError::Xml(err.to_string()))?
         .to_owned();
+    *bytes_used = bytes_used.saturating_add(name.len().saturating_add(32));
+    if *bytes_used > max_bytes {
+        return Err(VObjectError::LimitExceeded {
+            limit: "max_input_bytes",
+            detail: "XML retained node budget exceeded".to_owned(),
+        });
+    }
     let mut attrs = Vec::new();
     for a in e.attributes().with_checks(false) {
         let a = a.map_err(|err| VObjectError::Xml(err.to_string()))?;
@@ -205,14 +375,27 @@ fn start_to_node(ns: String, e: &BytesStart<'_>) -> Result<XmlNode, VObjectError
         if key == "xmlns" || key.starts_with("xmlns:") {
             continue;
         }
+        if attrs.len() >= max_attrs {
+            return Err(VObjectError::LimitExceeded {
+                limit: "max_parameters_per_property",
+                detail: format!("XML attribute count exceeded {max_attrs}"),
+            });
+        }
         let val = a
             .normalized_value(quick_xml::XmlVersion::default())
             .map_err(|err| VObjectError::Xml(err.to_string()))?
             .into_owned();
+        *bytes_used = bytes_used.saturating_add(key.len().saturating_add(val.len()));
+        if *bytes_used > max_bytes {
+            return Err(VObjectError::LimitExceeded {
+                limit: "max_input_bytes",
+                detail: "XML retained attribute budget exceeded".to_owned(),
+            });
+        }
         attrs.push((key.to_owned(), val));
     }
     Ok(XmlNode {
-        ns,
+        ns_id,
         name,
         attrs,
         children: Vec::new(),
@@ -220,19 +403,31 @@ fn start_to_node(ns: String, e: &BytesStart<'_>) -> Result<XmlNode, VObjectError
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn parse_xcal_children(
     doc: &Document,
     node: &XmlNode,
+    pool: &NsPool,
     parent_comp: &mut Component,
     depth: usize,
     comp_count: &mut usize,
     prop_count: &mut usize,
     limits: Limits,
+    strict_binary: bool,
 ) -> Result<(), VObjectError> {
     for child in &node.children {
         match child.name.as_str() {
             "properties" => {
-                parse_xml_properties(doc, &child.children, parent_comp, "", prop_count, limits)?;
+                parse_xml_properties(
+                    doc,
+                    &child.children,
+                    pool,
+                    parent_comp,
+                    "",
+                    prop_count,
+                    limits,
+                    strict_binary,
+                )?;
             }
             "components" => {
                 if depth >= limits.max_component_depth {
@@ -254,11 +449,13 @@ fn parse_xcal_children(
                     parse_xcal_children(
                         doc,
                         comp_node,
+                        pool,
                         &mut sub,
                         depth + 1,
                         comp_count,
                         prop_count,
                         limits,
+                        strict_binary,
                     )?;
                     parent_comp.add_component(sub);
                 }
@@ -269,17 +466,21 @@ fn parse_xcal_children(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn parse_xml_properties(
     doc: &Document,
     nodes: &[XmlNode],
+    pool: &NsPool,
     parent_comp: &mut Component,
     group_prefix: &str,
     prop_count: &mut usize,
     limits: Limits,
+    strict_binary: bool,
 ) -> Result<(), VObjectError> {
     for xml_prop in nodes {
+        let prop_ns = pool.get(xml_prop.ns_id);
         // Foreign namespace -> `<xml>` property on xCard/xCal.
-        if xml_prop.ns != XCAL_NAMESPACE && xml_prop.ns != XCARD_NAMESPACE {
+        if prop_ns != XCAL_NAMESPACE && prop_ns != XCARD_NAMESPACE {
             *prop_count += 1;
             if *prop_count > limits.max_properties {
                 return Err(VObjectError::LimitExceeded {
@@ -287,31 +488,7 @@ fn parse_xml_properties(
                     detail: format!("property count exceeded {}", limits.max_properties),
                 });
             }
-            let mut raw_xml = format!("<{} xmlns=\"{}\"", xml_prop.name, xml_prop.ns);
-            for (ak, av) in &xml_prop.attrs {
-                raw_xml.push_str(&format!(" {ak}=\"{}\"", av.replace('"', "\\\"")));
-                if raw_xml.len() > limits.max_unfolded_property_bytes {
-                    return Err(VObjectError::LimitExceeded {
-                        limit: "max_unfolded_property_bytes",
-                        detail: format!(
-                            "foreign XML property exceeded {} bytes",
-                            limits.max_unfolded_property_bytes
-                        ),
-                    });
-                }
-            }
-            raw_xml.push('>');
-            raw_xml.push_str(&xml_prop.text);
-            raw_xml.push_str(&format!("</{}>", xml_prop.name));
-            if raw_xml.len() > limits.max_unfolded_property_bytes {
-                return Err(VObjectError::LimitExceeded {
-                    limit: "max_unfolded_property_bytes",
-                    detail: format!(
-                        "foreign XML property exceeded {} bytes",
-                        limits.max_unfolded_property_bytes
-                    ),
-                });
-            }
+            let raw_xml = serialize_foreign_xml(xml_prop, prop_ns, limits.max_unfolded_property_bytes)?;
             let prop = doc.create_property("XML", Some(&raw_xml), Vec::new(), Some("text"));
             parent_comp.add_property(prop);
             continue;
@@ -327,12 +504,27 @@ fn parse_xml_properties(
             if let Some((_, gname)) = xml_prop.attrs.iter().find(|(k, _)| k == "name") {
                 validate_xml_vobject_token(gname, "group")?;
                 let prefix = format!("{}.", gname.to_ascii_uppercase());
-                parse_xml_properties(doc, &xml_prop.children, parent_comp, &prefix, prop_count, limits)?;
+                parse_xml_properties(
+                    doc,
+                    &xml_prop.children,
+                    pool,
+                    parent_comp,
+                    &prefix,
+                    prop_count,
+                    limits,
+                    strict_binary,
+                )?;
             }
             continue;
         }
 
         validate_xml_vobject_token(&xml_prop.name, "property")?;
+        if xml_prop.name.eq_ignore_ascii_case("BEGIN") || xml_prop.name.eq_ignore_ascii_case("END") {
+            return Err(VObjectError::Xml(format!(
+                "reserved MimeDir property name {:?} is not allowed in XML",
+                xml_prop.name
+            )));
+        }
 
         *prop_count += 1;
         if *prop_count > limits.max_properties {
@@ -488,6 +680,12 @@ fn parse_xml_properties(
                             .and_then(|vn| vn.text.trim().parse::<i64>().ok())
                             .unwrap_or(0);
                         p.value = PropertyValue::Integer(n);
+                    }
+                    ValueType::Binary => {
+                        let raw_b64 = value_nodes.first().map_or("", |vn| vn.text.as_str());
+                        let decoded =
+                            decode_base64_bounded(raw_b64, limits.max_binary_decoded_bytes, strict_binary)?;
+                        p.value = PropertyValue::Binary(decoded);
                     }
                     ValueType::Float => {
                         let fs: Vec<f64> = value_nodes
@@ -821,6 +1019,36 @@ fn write_structured_xml(
         write_elem(writer, tag, val)?;
     }
     Ok(())
+}
+
+fn serialize_foreign_xml(node: &XmlNode, ns: &str, max_bytes: usize) -> Result<String, VObjectError> {
+    validate_xml_tag_name(&node.name)?;
+    let mut writer = XmlWriter::new(Vec::new());
+    let mut start = BytesStart::new(node.name.as_str());
+    start.push_attribute(("xmlns", ns));
+    for (ak, av) in &node.attrs {
+        validate_xml_tag_name(ak)?;
+        start.push_attribute((ak.as_str(), av.as_str()));
+    }
+    writer
+        .write_event(Event::Start(start))
+        .map_err(|e| VObjectError::Xml(e.to_string()))?;
+    if !node.text.is_empty() {
+        writer
+            .write_event(Event::Text(BytesText::new(&node.text)))
+            .map_err(|e| VObjectError::Xml(e.to_string()))?;
+    }
+    writer
+        .write_event(Event::End(BytesEnd::new(node.name.as_str())))
+        .map_err(|e| VObjectError::Xml(e.to_string()))?;
+    let bytes = writer.into_inner();
+    if bytes.len() > max_bytes {
+        return Err(VObjectError::LimitExceeded {
+            limit: "max_unfolded_property_bytes",
+            detail: format!("foreign XML property exceeded {max_bytes} bytes"),
+        });
+    }
+    String::from_utf8(bytes).map_err(|e| VObjectError::Xml(e.to_string()))
 }
 
 fn validate_xml_vobject_token(token: &str, kind: &str) -> Result<(), VObjectError> {

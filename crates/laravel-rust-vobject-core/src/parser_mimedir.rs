@@ -2,16 +2,13 @@
 //!
 //! Provenance: translated from `sabre/vobject` 5.0.0 (`BSD-3-Clause`).
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
-
 use crate::error::VObjectError;
 use crate::limits::{Limits, ReadOptions};
 use crate::model::{
     Component, Document, DocumentType, Parameter, Property, PropertyValue, ValueType, parse_recur_string,
     split_group_name,
 };
-use crate::util::{decode_iso_8859_1, decode_windows_1252};
+use crate::util::{decode_base64_bounded, decode_iso_8859_1, decode_windows_1252};
 
 /// Supported input character sets matching `MimeDir::$SUPPORTED_CHARSETS`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -53,6 +50,8 @@ pub struct MimeDirParser<'a> {
     limits: Limits,
     component_count: usize,
     property_count: usize,
+    strict_whole: bool,
+    strict_binary: bool,
 }
 
 impl<'a> MimeDirParser<'a> {
@@ -71,7 +70,33 @@ impl<'a> MimeDirParser<'a> {
             limits,
             component_count: 0,
             property_count: 0,
+            strict_whole: false,
+            strict_binary: false,
         }
+    }
+
+    /// Parses exactly one top-level `VCALENDAR` or `VCARD` document, requiring an explicit
+    /// matching `END:` line (no EOF auto-close), rejecting non-whitespace trailing bytes, and
+    /// rejecting malformed base64 binary values.
+    pub fn parse_single_strict(&mut self) -> Result<Document, VObjectError> {
+        self.strict_whole = true;
+        self.strict_binary = true;
+        let doc = self.parse_next()?;
+        if self
+            .line_buffer
+            .as_ref()
+            .is_some_and(|l| !l.iter().all(u8::is_ascii_whitespace))
+        {
+            return Err(VObjectError::Parse(
+                "Unexpected trailing content after root END: line".to_owned(),
+            ));
+        }
+        if self.pos < self.input.len() && !self.input[self.pos..].iter().all(u8::is_ascii_whitespace) {
+            return Err(VObjectError::Parse(
+                "Unexpected trailing content after root END: line".to_owned(),
+            ));
+        }
+        Ok(doc)
     }
 
     /// Parses the next top-level `VCALENDAR` or `VCARD` document from the input stream.
@@ -113,7 +138,12 @@ impl<'a> MimeDirParser<'a> {
         loop {
             let next_line = match self.read_line() {
                 Ok(l) => l,
-                Err(VObjectError::Eof(_)) => format!("END:{root_name}").into_bytes(),
+                Err(VObjectError::Eof(_)) if !self.strict_whole => format!("END:{root_name}").into_bytes(),
+                Err(VObjectError::Eof(_)) => {
+                    return Err(VObjectError::Parse(format!(
+                        "Invalid MimeDir file. expected: \"END:{root_name}\" got EOF"
+                    )));
+                }
                 Err(e) => return Err(e),
             };
             if starts_with_ignore_ascii_case(&next_line, b"END:") {
@@ -154,7 +184,20 @@ impl<'a> MimeDirParser<'a> {
             }
 
             let raw_name = String::from_utf8_lossy(&line[6..]).into_owned();
-            if raw_name == doc.root.name {
+            if raw_name.is_empty()
+                || raw_name.len() > 256
+                || !raw_name.bytes().all(|b| {
+                    b.is_ascii_alphanumeric()
+                        || b == b'-'
+                        || (self.options.contains(ReadOptions::FORGIVING) && b == b'_')
+                })
+            {
+                return Err(VObjectError::Parse(format!(
+                    "Invalid MimeDir file. Invalid component name: \"{}\"",
+                    String::from_utf8_lossy(line)
+                )));
+            }
+            if raw_name.eq_ignore_ascii_case(&doc.root.name) {
                 return Err(VObjectError::Parse(format!(
                     "Invalid MimeDir file. Unexpected component: \"{}\" in document type {}",
                     String::from_utf8_lossy(line),
@@ -242,6 +285,15 @@ impl<'a> MimeDirParser<'a> {
         };
 
         let mut line = raw_line.clone();
+        if line.len() > self.limits.max_unfolded_property_bytes {
+            return Err(VObjectError::LimitExceeded {
+                limit: "max_unfolded_property_bytes",
+                detail: format!(
+                    "unfolded property exceeded {} bytes",
+                    self.limits.max_unfolded_property_bytes
+                ),
+            });
+        }
         self.start_line = self.line_index;
 
         // Look ahead for folded continuation lines starting with SP or HTAB.
@@ -298,10 +350,21 @@ impl<'a> MimeDirParser<'a> {
 
         let mut named_params: Vec<(String, Vec<String>)> = Vec::new();
         let mut nameless_params: Vec<String> = Vec::new();
+        let mut raw_param_count = 0usize;
 
         // Parse parameters while current byte is ';'.
         while i < line.len() && line[i] == b';' {
             i += 1; // consume ';'
+            raw_param_count += 1;
+            if raw_param_count > self.limits.max_parameters_per_property {
+                return Err(VObjectError::LimitExceeded {
+                    limit: "max_parameters_per_property",
+                    detail: format!(
+                        "parameter count exceeded {}",
+                        self.limits.max_parameters_per_property
+                    ),
+                });
+            }
             let p_start = i;
             while i < line.len() && is_param_name_byte(line[i]) {
                 i += 1;
@@ -454,7 +517,12 @@ impl<'a> MimeDirParser<'a> {
         match charset {
             Charset::Utf8 => {
                 if let Ok(val_str) = std::str::from_utf8(raw_value_bytes) {
-                    set_raw_mimedir_value(&mut prop, val_str, self.limits.max_binary_decoded_bytes)?;
+                    set_raw_mimedir_value_mode(
+                        &mut prop,
+                        val_str,
+                        self.limits.max_binary_decoded_bytes,
+                        self.strict_binary,
+                    )?;
                 } else {
                     // Preserve raw non-UTF-8 bytes so validate() / validate(REPAIR) can detect and fix.
                     prop.value = PropertyValue::RawBytes(raw_value_bytes.to_vec());
@@ -462,11 +530,21 @@ impl<'a> MimeDirParser<'a> {
             }
             Charset::Iso8859_1 => {
                 let s = decode_iso_8859_1(raw_value_bytes);
-                set_raw_mimedir_value(&mut prop, &s, self.limits.max_binary_decoded_bytes)?;
+                set_raw_mimedir_value_mode(
+                    &mut prop,
+                    &s,
+                    self.limits.max_binary_decoded_bytes,
+                    self.strict_binary,
+                )?;
             }
             Charset::Windows1252 => {
                 let s = decode_windows_1252(raw_value_bytes);
-                set_raw_mimedir_value(&mut prop, &s, self.limits.max_binary_decoded_bytes)?;
+                set_raw_mimedir_value_mode(
+                    &mut prop,
+                    &s,
+                    self.limits.max_binary_decoded_bytes,
+                    self.strict_binary,
+                )?;
             }
         }
 
@@ -536,27 +614,18 @@ pub(crate) fn set_raw_mimedir_value(
     val: &str,
     max_binary_bytes: usize,
 ) -> Result<(), VObjectError> {
+    set_raw_mimedir_value_mode(prop, val, max_binary_bytes, false)
+}
+
+fn set_raw_mimedir_value_mode(
+    prop: &mut Property,
+    val: &str,
+    max_binary_bytes: usize,
+    strict_binary: bool,
+) -> Result<(), VObjectError> {
     match prop.value_type {
         ValueType::Binary => {
-            // Strip any ASCII whitespace before base64 decoding.
-            let compact: String = val.chars().filter(|c| !c.is_ascii_whitespace()).collect();
-            let estimated = (compact.len() / 4).saturating_mul(3);
-            if estimated > max_binary_bytes {
-                return Err(VObjectError::LimitExceeded {
-                    limit: "max_binary_decoded_bytes",
-                    detail: format!("binary property size ~{estimated} exceeds limit {max_binary_bytes}"),
-                });
-            }
-            let decoded = BASE64.decode(compact.as_bytes()).unwrap_or_default();
-            if decoded.len() > max_binary_bytes {
-                return Err(VObjectError::LimitExceeded {
-                    limit: "max_binary_decoded_bytes",
-                    detail: format!(
-                        "binary property size {} exceeds limit {max_binary_bytes}",
-                        decoded.len()
-                    ),
-                });
-            }
+            let decoded = decode_base64_bounded(val, max_binary_bytes, strict_binary)?;
             prop.value = PropertyValue::Binary(decoded);
         }
         ValueType::Boolean => {

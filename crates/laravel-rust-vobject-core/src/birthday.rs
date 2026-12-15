@@ -87,7 +87,7 @@ impl BirthdayCalendarGenerator {
             let dtstart_val = format!("{year}{month}{day}");
 
             let fn_val = fn_prop.value_string();
-            let summary = self.format.replace("%1$s", &fn_val).replace("%s", &fn_val);
+            let summary = format_birthday_summary(&self.format, &fn_val);
 
             let mut event = Document::new_vevent_with_defaults();
             event.add_property(Property::new("SUMMARY", summary, ValueType::FlatText));
@@ -115,4 +115,24 @@ impl BirthdayCalendarGenerator {
 
         Ok(calendar)
     }
+}
+
+/// Substitutes `%1$s` and `%s` placeholders in a single pass over `template` so placeholder
+/// sequences inside `name` are emitted verbatim and never re-expanded.
+fn format_birthday_summary(template: &str, name: &str) -> String {
+    let mut out = String::with_capacity(template.len().saturating_add(name.len()));
+    let mut rest = template;
+    while !rest.is_empty() {
+        if let Some(after) = rest.strip_prefix("%1$s") {
+            out.push_str(name);
+            rest = after;
+        } else if let Some(after) = rest.strip_prefix("%s") {
+            out.push_str(name);
+            rest = after;
+        } else if let Some(ch) = rest.chars().next() {
+            out.push(ch);
+            rest = &rest[ch.len_utf8()..];
+        }
+    }
+    out
 }

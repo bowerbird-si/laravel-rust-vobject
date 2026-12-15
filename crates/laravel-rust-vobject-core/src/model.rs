@@ -3,6 +3,8 @@
 //!
 //! Provenance: translated from `sabre/vobject` 5.0.0 (`BSD-3-Clause`).
 
+use std::collections::HashMap;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use jiff::ZonedDateTime;
@@ -961,14 +963,18 @@ impl Property {
             header.push(';');
             header.push_str(&param.serialize(doc_type));
         }
+        // Sanitize any raw CR/LF in vCard 2.1 property headers (group, name, parameters).
+        if header.contains(['\r', '\n']) {
+            header = header.replace(['\r', '\n'], "");
+        }
 
-        if val.contains('\n') {
+        if val.contains('\n') || val.contains('\r') {
             header.push_str(";ENCODING=QUOTED-PRINTABLE:");
             let mut last_line = Some(header);
             let mut out = String::new();
             for &b in val.as_bytes() {
                 let buf = last_line.get_or_insert_with(String::new);
-                if (32..=126).contains(&b) {
+                if (32..=126).contains(&b) && b != b'=' {
                     buf.push(b as char);
                 } else {
                     buf.push_str(&format!("={b:02X}"));
@@ -1073,6 +1079,8 @@ pub(crate) fn format_php_float(v: f64) -> String {
 pub fn parse_recur_string(value: &str) -> Result<Vec<(String, Vec<String>)>, VObjectError> {
     let upper = value.to_ascii_uppercase();
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    let mut index: HashMap<String, usize> = HashMap::new();
+    const MAX_RRULE_PARTS: usize = 64;
     for part in upper.split(';') {
         if part.is_empty() {
             continue;
@@ -1091,9 +1099,17 @@ pub fn parse_recur_string(value: &str) -> Result<Vec<(String, Vec<String>)>, VOb
         } else {
             vec![val.to_owned()]
         };
-        if let Some(existing) = out.iter_mut().find(|(k, _)| k == key) {
-            existing.1 = items;
+        if let Some(&idx) = index.get(key) {
+            out[idx].1 = items;
         } else {
+            if out.len() >= MAX_RRULE_PARTS {
+                return Err(VObjectError::LimitExceeded {
+                    limit: "max_parameters_per_property",
+                    detail: format!("RRULE exceeded {MAX_RRULE_PARTS} distinct parts"),
+                });
+            }
+            let idx = out.len();
+            index.insert(key.to_owned(), idx);
             out.push((key.to_owned(), items));
         }
     }
@@ -1336,22 +1352,23 @@ impl Component {
     }
 
     /// Returns children ordered the same way PHP's `$this->children[$name][]` map iterates them:
-    /// grouped by first-seen child name, preserving relative order within each group.
+    /// grouped by first-seen child name, preserving relative order within each group, in `O(N)`.
     pub(crate) fn children_grouped_order(&self) -> Vec<&Child> {
-        let mut seen_names: Vec<&str> = Vec::new();
+        let mut buckets: Vec<Vec<&Child>> = Vec::new();
+        let mut index: HashMap<&str, usize> = HashMap::new();
         for child in &self.children {
             let n = child.name();
-            if !seen_names.contains(&n) {
-                seen_names.push(n);
+            if let Some(&bucket) = index.get(n) {
+                buckets[bucket].push(child);
+            } else {
+                let bucket = buckets.len();
+                index.insert(n, bucket);
+                buckets.push(vec![child]);
             }
         }
         let mut ordered = Vec::with_capacity(self.children.len());
-        for name in seen_names {
-            for child in &self.children {
-                if child.name() == name {
-                    ordered.push(child);
-                }
-            }
+        for bucket in buckets {
+            ordered.extend(bucket);
         }
         ordered
     }
@@ -1362,9 +1379,10 @@ impl Component {
     /// Mirrors PHP's `Component::serialize()`.
     #[must_use]
     pub fn serialize(&self, doc_type: DocumentType) -> String {
+        let safe_name: String = self.name.chars().filter(|&c| !matches!(c, '\r' | '\n')).collect();
         let mut out = String::new();
         out.push_str("BEGIN:");
-        out.push_str(&self.name);
+        out.push_str(&safe_name);
         out.push_str("\r\n");
 
         let grouped = self.children_grouped_order();
@@ -1391,7 +1409,7 @@ impl Component {
         }
 
         out.push_str("END:");
-        out.push_str(&self.name);
+        out.push_str(&safe_name);
         out.push_str("\r\n");
         out
     }

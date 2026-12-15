@@ -12,7 +12,7 @@ use crate::error::VObjectError;
 use crate::limits::Limits;
 use crate::model::{Child, Component, Document, Property, ValueType};
 use crate::recur::EventIterator;
-use crate::util::now_utc_ical;
+use crate::util::{count_component_properties, estimate_component_bytes, now_utc_ical};
 
 /// An iTIP scheduling message matching `Sabre\VObject\ITip\Message`.
 #[derive(Debug, Clone)]
@@ -125,6 +125,13 @@ impl Broker {
         Self::default()
     }
 
+    /// Sets custom resource [`Limits`] on this broker.
+    #[must_use]
+    pub fn with_limits(mut self, limits: Limits) -> Self {
+        self.limits = limits;
+        self
+    }
+
     /// Processes an incoming iTIP message (`REQUEST`, `CANCEL`, or `REPLY`) against an optional
     /// existing `VCALENDAR`, returning the updated `VCALENDAR` (or `Ok(None)` if ignored).
     ///
@@ -210,7 +217,7 @@ impl Broker {
             .as_deref()
             .is_some_and(|o| user_hrefs.contains(&o))
         {
-            return Ok(self.parse_event_for_organizer(base_calendar, &event_info, &old_info));
+            return self.parse_event_for_organizer(base_calendar, &event_info, &old_info);
         }
 
         for href in &event_info.attendees_order {
@@ -393,7 +400,7 @@ impl Broker {
         calendar: &Document,
         event_info: &EventInfo,
         old_info: &EventInfo,
-    ) -> Vec<ITipMessage> {
+    ) -> Result<Vec<ITipMessage>, VObjectError> {
         let mut order: Vec<String> = Vec::new();
         type MergedAttendee = (
             Vec<AttendeeInstance>,
@@ -435,6 +442,11 @@ impl Broker {
 
         let organizer = event_info.organizer.clone().unwrap_or_default();
         let mut messages = Vec::new();
+        let vtzs = calendar.root.select_components("VTIMEZONE");
+        let vtz_props: usize = vtzs.iter().map(|c| count_component_properties(c)).sum();
+        let vtz_bytes: usize = vtzs.iter().map(|c| estimate_component_bytes(c)).sum();
+        let mut total_props = 0usize;
+        let mut total_bytes = 0usize;
 
         for href in order {
             if href == organizer {
@@ -443,9 +455,29 @@ impl Broker {
             let Some((old_insts, new_insts, name, force_send)) = merged.remove(&href) else {
                 continue;
             };
+            if messages.len() >= self.limits.max_components {
+                return Err(VObjectError::LimitExceeded {
+                    limit: "max_components",
+                    detail: format!("iTIP message count exceeded {}", self.limits.max_components),
+                });
+            }
+            total_props = total_props.saturating_add(vtz_props.saturating_add(4));
+            total_bytes = total_bytes.saturating_add(vtz_bytes.saturating_add(256));
+            if total_props > self.limits.max_properties {
+                return Err(VObjectError::LimitExceeded {
+                    limit: "max_properties",
+                    detail: format!("iTIP output properties exceeded {}", self.limits.max_properties),
+                });
+            }
+            if total_bytes > self.limits.max_input_bytes {
+                return Err(VObjectError::LimitExceeded {
+                    limit: "max_input_bytes",
+                    detail: format!("iTIP output size exceeded {} bytes", self.limits.max_input_bytes),
+                });
+            }
             let mut ical_msg = Document::new_vcalendar();
-            for vtz in calendar.root.select_components("VTIMEZONE") {
-                ical_msg.root.add_component(vtz.clone());
+            for vtz in &vtzs {
+                ical_msg.root.add_component((*vtz).clone());
             }
 
             let is_cancel = new_insts.is_empty() || event_info.status.as_deref() == Some("CANCELLED");
@@ -501,6 +533,25 @@ impl Broker {
                     let Some(src_ev) = event_info.instances.get(&inst.id) else {
                         continue;
                     };
+                    let ev_props = count_component_properties(src_ev);
+                    let ev_bytes = estimate_component_bytes(src_ev);
+                    total_props = total_props.saturating_add(ev_props);
+                    total_bytes = total_bytes.saturating_add(ev_bytes);
+                    if total_props > self.limits.max_properties {
+                        return Err(VObjectError::LimitExceeded {
+                            limit: "max_properties",
+                            detail: format!("iTIP output properties exceeded {}", self.limits.max_properties),
+                        });
+                    }
+                    if total_bytes > self.limits.max_input_bytes {
+                        return Err(VObjectError::LimitExceeded {
+                            limit: "max_input_bytes",
+                            detail: format!(
+                                "iTIP output size exceeded {} bytes",
+                                self.limits.max_input_bytes
+                            ),
+                        });
+                    }
                     let mut cur_ev = src_ev.clone();
                     if inst.id == "master" {
                         let exceptions: Vec<String> = event_info
@@ -562,7 +613,7 @@ impl Broker {
             });
         }
 
-        messages
+        Ok(messages)
     }
 
     fn parse_event_for_attendee(

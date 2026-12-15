@@ -1016,3 +1016,211 @@ fn security_limits_enforced() {
     sec_it.advance().unwrap();
     assert!(!sec_it.valid());
 }
+
+#[test]
+fn model_and_parameter_api_parity() {
+    // Document::new_vcalendar and Document::new_vcard defaults (vCard 4.0 + VERSION/PRODID).
+    let mut cal = Document::new_vcalendar();
+    assert_eq!(cal.document_type(), DocumentType::ICalendar20);
+    assert_eq!(
+        cal.root
+            .first_property("VERSION")
+            .map(Property::value_string)
+            .as_deref(),
+        Some("2.0")
+    );
+    assert!(cal.root.first_property("PRODID").is_some());
+
+    let mut card = Document::new_vcard();
+    assert_eq!(card.document_type(), DocumentType::VCard40);
+    assert_eq!(
+        card.root
+            .first_property("VERSION")
+            .map(Property::value_string)
+            .as_deref(),
+        Some("4.0")
+    );
+    assert!(card.root.first_property("PRODID").is_some());
+
+    // Component tree: add_component, add_property, remove, children, select.
+    let mut ev = Component::new("VEVENT");
+    ev.add_property(Property::new("UID", "m-1@example.test", ValueType::FlatText));
+    ev.add_property(Property::new("SUMMARY", "Draft", ValueType::FlatText));
+    cal.root.add_component(ev);
+    assert_eq!(cal.root.select("VEVENT").len(), 1);
+    cal.root.remove("VEVENT");
+    assert!(cal.root.select("VEVENT").is_empty());
+
+    // Parameter operations: set_value, set_parts, add_value, has.
+    let mut p = Parameter::new("TYPE", Some("WORK".to_owned()));
+    assert!(p.has("work"));
+    p.add_value("VOICE");
+    assert!(p.has("VOICE"));
+    assert_eq!(p.parts(), &["WORK".to_owned(), "VOICE".to_owned()]);
+    p.set_value("HOME");
+    assert!(p.has("home"));
+    assert!(!p.has("work"));
+    p.set_parts(vec!["CELL".to_owned(), "PREF".to_owned()]);
+    assert!(p.has("cell"));
+    assert!(p.has("pref"));
+
+    // create_property + remove on vCard.
+    let email = card.create_property("EMAIL", Some("jane@example.test"), vec![p], None);
+    card.root.add_property(email);
+    assert_eq!(card.root.select("EMAIL").len(), 1);
+    card.root.remove("EMAIL");
+    assert!(card.root.select("EMAIL").is_empty());
+
+    // UUID generator produces valid RFC 4122 v4 UUIDs accepted by validate_uuid.
+    let u1 = generate_uuid();
+    let u2 = generate_uuid();
+    assert!(validate_uuid(&u1));
+    assert!(validate_uuid(&u2));
+    assert_ne!(u1, u2);
+}
+
+#[test]
+fn security_remediation_regressions() {
+    // 1. XML namespace interning + retained budget + multiple root rejection + unknown entity rejection.
+    let multi_root = r#"<?xml version="1.0"?><icalendar xmlns="urn:ietf:params:xml:ns:icalendar-2.0"/><icalendar xmlns="urn:ietf:params:xml:ns:icalendar-2.0"/>"#;
+    assert!(Reader::read_xml(multi_root).is_err());
+    let custom_ent = r#"<?xml version="1.0"?><vcards xmlns="urn:ietf:params:xml:ns:vcard-4.0"><vcard><fn><text>&custom;</text></fn></vcard></vcards>"#;
+    assert!(Reader::read_xml(custom_ent).is_err());
+
+    // 2. Linear-time validation on many distinct extension properties + RRULE key cap.
+    let mut many_props = String::from(
+        "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-2222-4333-8444-555555555555\r\nFN:Jane\r\n",
+    );
+    for i in 0..1000 {
+        many_props.push_str(&format!("X-EXT-{i}:val\r\n"));
+    }
+    many_props.push_str("END:VCARD\r\n");
+    let mut big_card = Reader::read(&many_props, ReadOptions::NONE, Charset::Utf8).unwrap();
+    assert!(big_card.validate(ValidateOptions::NONE).is_empty());
+    let mut many_rrule_keys = String::from("FREQ=DAILY");
+    for i in 0..70 {
+        many_rrule_keys.push_str(&format!(";X{i}=1"));
+    }
+    assert!(
+        RRuleIterator::from_str(
+            &many_rrule_keys,
+            parse_iso_zoned("2026-01-01T00:00:00Z", "UTC"),
+            Limits::strict()
+        )
+        .is_err()
+    );
+
+    // 3. Overflowing INTERVAL rejected without panic; RRuleIterator::valid enforces max_recurrences & max_year.
+    let start = parse_iso_zoned("2026-01-01T00:00:00Z", "UTC");
+    assert!(
+        RRuleIterator::from_str(
+            "FREQ=DAILY;INTERVAL=999999999999",
+            start.clone(),
+            Limits::strict()
+        )
+        .is_err()
+    );
+    let mut lim_rec = Limits::strict();
+    lim_rec.max_recurrences = 3;
+    let mut rr = RRuleIterator::from_str("FREQ=DAILY", start, lim_rec).unwrap();
+    for _ in 0..3 {
+        assert!(rr.valid());
+        rr.advance().unwrap();
+    }
+    assert!(!rr.valid());
+
+    // 4. Calendar expansion enforces global total instance/byte budget across multiple UIDs.
+    let multi_uid_ics = "\
+BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Test//EN\r\n\
+BEGIN:VEVENT\r\nUID:u1@example.test\r\nDTSTART:20260101T090000Z\r\nDTEND:20260101T100000Z\r\nRRULE:FREQ=DAILY;COUNT=4\r\nEND:VEVENT\r\n\
+BEGIN:VEVENT\r\nUID:u2@example.test\r\nDTSTART:20260101T090000Z\r\nDTEND:20260101T100000Z\r\nRRULE:FREQ=DAILY;COUNT=4\r\nEND:VEVENT\r\n\
+END:VCALENDAR\r\n";
+    let multi_doc = Reader::read(multi_uid_ics, ReadOptions::NONE, Charset::Utf8).unwrap();
+    let mut tight_exp = Limits::strict();
+    tight_exp.max_recurrences = 5;
+    let w_start = parse_iso_zoned("2026-01-01T00:00:00Z", "UTC");
+    let w_end = parse_iso_zoned("2026-02-01T00:00:00Z", "UTC");
+    assert!(matches!(
+        multi_doc.expand(&w_start, &w_end, None, tight_exp),
+        Err(VObjectError::MaxInstancesExceeded(5))
+    ));
+
+    // 5. Birthday generator single-pass placeholder substitution (no quadratic re-expansion).
+    let tricky_card = Reader::read(
+        "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:%s %1$s\r\nBDAY:19900407\r\nEND:VCARD\r\n",
+        ReadOptions::NONE,
+        Charset::Utf8,
+    )
+    .unwrap();
+    let bgen = BirthdayCalendarGenerator::new(vec![tricky_card]);
+    let bcal = bgen.get_result().unwrap();
+    let summary = bcal
+        .root
+        .first_component("VEVENT")
+        .unwrap()
+        .first_property("SUMMARY")
+        .unwrap()
+        .value_string();
+    assert_eq!(summary, "%s %1$s's Birthday");
+
+    // 6. FreeBusyGenerator enforces total interval budget across FREEBUSY periods.
+    let mut fb_ics =
+        String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Ex//T//EN\r\nBEGIN:VFREEBUSY\r\n");
+    for d in 1..=70 {
+        let day = ((d - 1) % 28) + 1;
+        let hour = (d - 1) / 28;
+        fb_ics.push_str(&format!("FREEBUSY:202601{day:02}T{hour:02}0000Z/PT15M\r\n"));
+    }
+    fb_ics.push_str("END:VFREEBUSY\r\nEND:VCALENDAR\r\n");
+    let fb_doc = Reader::read(&fb_ics, ReadOptions::NONE, Charset::Utf8).unwrap();
+    let mut fb_lim = Limits::strict();
+    fb_lim.max_recurrences = 10;
+    fb_lim.max_properties = 64;
+    let fb_gen = FreeBusyGenerator::new(Some(w_start), Some(w_end), vec![fb_doc], None, fb_lim).unwrap();
+    assert!(matches!(
+        fb_gen.get_result(),
+        Err(VObjectError::LimitExceeded { .. })
+    ));
+
+    // 7. Reserved BEGIN/END property names rejected in JSON and XML; vCard 2.1 bare CR sanitized.
+    assert!(Reader::read_json(r#"["vcalendar",[["begin",{},"text","VEVENT"]],[]]"#).is_err());
+    assert!(Reader::read_json(r#"["vcalendar",[["end",{},"text","VCALENDAR"]],[]]"#).is_err());
+    assert!(Reader::read_xml(
+        r#"<?xml version="1.0"?><vcards xmlns="urn:ietf:params:xml:ns:vcard-4.0"><vcard><begin><text>VCARD</text></begin></vcard></vcards>"#
+    ).is_err());
+    let mut v21 = Document::new_vcard_empty();
+    v21.root
+        .add_property(Property::new("VERSION", "2.1", ValueType::FlatText));
+    v21.root
+        .add_property(Property::new("NOTE", "hello\rBEGIN:VCARD", ValueType::Text));
+    let v21_ser = Writer::write(&v21);
+    assert!(!v21_ser.contains("\rBEGIN:VCARD"));
+    assert!(v21_ser.contains("=0D"));
+
+    // 8. Strict whole-input parsers reject missing END, trailing content, and bad base64.
+    let no_end = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Ex//T//EN\r\n";
+    assert!(Reader::read_single_strict(no_end, ReadOptions::NONE, Charset::Utf8, Limits::strict()).is_err());
+    let trailing = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Ex//T//EN\r\nEND:VCALENDAR\r\nGARBAGE\r\n";
+    assert!(
+        Reader::read_single_strict(trailing, ReadOptions::NONE, Charset::Utf8, Limits::strict()).is_err()
+    );
+    let bad_b64 = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Ex//T//EN\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:20260101T000000Z\r\nATTACH;ENCODING=BASE64;VALUE=BINARY:!!!not-base64!!!\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    assert!(Reader::read_single_strict(bad_b64, ReadOptions::NONE, Charset::Utf8, Limits::strict()).is_err());
+
+    // 9. Bounded data: URI decoding during vCard 4.0 -> 3.0 conversion.
+    let data_uri_card = Reader::read(
+        "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Jane\r\nPHOTO:data:image/png;base64,QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=\r\nEND:VCARD\r\n",
+        ReadOptions::NONE,
+        Charset::Utf8,
+    )
+    .unwrap();
+    let mut tiny_bin = Limits::strict();
+    tiny_bin.max_binary_decoded_bytes = 4;
+    assert!(matches!(
+        data_uri_card.convert_with_limits(DocumentType::VCard30, tiny_bin),
+        Err(VObjectError::LimitExceeded {
+            limit: "max_binary_decoded_bytes",
+            ..
+        })
+    ));
+}

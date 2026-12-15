@@ -26,6 +26,18 @@
       "input": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<vcards xmlns=\"urn:ietf:params:xml:ns:vcard-4.0\">\n <vcard>\n  <fn><text>Alex Example</text></fn>\n  <group name=\"item1\">\n   <email><parameters><type><text>work</text></type></parameters><text>alex@example.test</text></email>\n  </group>\n  <custom xmlns=\"https://example.test/ns\" attr=\"val\">payload</custom>\n </vcard>\n</vcards>"
     },
     {
+      "id": "xcal-read-char-references",
+      "ability": "reader.read_xml",
+      "op": "xml_to_mimedir",
+      "input": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<icalendar xmlns=\"urn:ietf:params:xml:ns:icalendar-2.0\">\n <vcalendar>\n  <properties>\n   <version><text>2.0</text></version>\n   <prodid><text>-//Example//Test//EN</text></prodid>\n  </properties>\n  <components>\n   <vevent>\n    <properties>\n     <uid><text>evt-ent@example.test</text></uid>\n     <dtstart><date>2026-07-01</date></dtstart>\n     <summary><text>R&amp;D &lt;Plan&gt; &quot;Q1&quot; &apos;v1&apos; &#65; &#x2603;</text></summary>\n    </properties>\n   </vevent>\n  </components>\n </vcalendar>\n</icalendar>"
+    },
+    {
+      "id": "xcard-read-char-references",
+      "ability": "reader.read_xml",
+      "op": "xml_to_mimedir",
+      "input": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<vcards xmlns=\"urn:ietf:params:xml:ns:vcard-4.0\">\n <vcard>\n  <fn><text>A &amp; B &#x2603;</text></fn>\n  <note><text>&lt;tag&gt; &quot;quoted&quot; &apos;ok&apos; &#66;</text></note>\n </vcard>\n</vcards>"
+    },
+    {
       "id": "xcal-read-error-unsupported-ns",
       "ability": "reader.read_xml",
       "op": "xml_read_error",

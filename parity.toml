@@ -23,7 +23,7 @@ command = "conformance/generate.sh"
 outputs = ["conformance/fixtures"]
 
 [fixtures]
-count = 100
+count = 102
 source = "self"
 
 [parity]
@@ -82,6 +82,7 @@ upstream = "Document::create, createComponent, createProperty, getDocumentType, 
 status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::model_and_parameter_api_parity",
     "crates/laravel-rust-vobject-core/tests/parity.rs::parity_mimedir",
     "conformance/cases/mimedir.json#mimedir-ical-basic-roundtrip",
     "conformance/cases/mimedir.json#mimedir-vcard-value-types",
@@ -93,6 +94,7 @@ upstream = "Component::add, remove, children, getComponents, select (case-insens
 status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::model_and_parameter_api_parity",
     "crates/laravel-rust-vobject-core/tests/parity.rs::parity_mimedir",
     "conformance/cases/mimedir.json#mimedir-vcard30-groups-and-select",
     "conformance/cases/mimedir.json#mimedir-canonical-sort-order",
@@ -115,6 +117,7 @@ upstream = "Parameter::guessParameterNameByValue, getValue, getParts, setValue, 
 status = "covered"
 core = true
 tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::model_and_parameter_api_parity",
     "crates/laravel-rust-vobject-core/tests/parity.rs::parity_mimedir",
     "conformance/cases/mimedir.json#mimedir-rfc6868-params",
     "conformance/cases/mimedir.json#mimedir-parameter-guess-names",
@@ -161,6 +164,8 @@ tests = [
     "crates/laravel-rust-vobject-core/tests/parity.rs::parity_xcal_xcard",
     "conformance/cases/xcal_xcard.json#xcal-read-and-roundtrip",
     "conformance/cases/xcal_xcard.json#xcard-read-group-and-foreign-xml",
+    "conformance/cases/xcal_xcard.json#xcal-read-char-references",
+    "conformance/cases/xcal_xcard.json#xcard-read-char-references",
     "conformance/cases/xcal_xcard.json#xcal-read-error-unsupported-ns",
 ]
 
@@ -372,6 +377,7 @@ upstream = "StringUtil::isUTF8, convertToUTF8; UUIDUtil::getUUID, validateUUID"
 status = "covered"
 core = false
 tests = [
+    "crates/laravel-rust-vobject-core/tests/parity.rs::model_and_parameter_api_parity",
     "crates/laravel-rust-vobject-core/tests/parity.rs::parity_generators_splitters_itip",
     "conformance/cases/generators_splitters_itip.json#util-string-utf8-and-uuid",
 ]
@@ -425,7 +431,14 @@ reason = "PHP magic properties, ArrayAccess, and manual cycle-breaking (destroy)
 
 [[ability]]
 id = "settings.global_state"
-upstream = "Settings static globals ($minDate, $maxDate, $maxRecurrences) and TimeZoneUtil static global registration"
+upstream = "Settings static globals ($minDate, $maxDate, $maxRecurrences), TimeZoneUtil static finder/guesser registration, and PHP default timezone fallback"
 status = "diverged"
 core = false
-reason = "Global mutable static state is replaced by explicit per-call Limits and resolver configuration structs so concurrent callers remain isolated and safe by default."
+reason = "Global mutable static state and custom global timezone finder/guesser registries are replaced by explicit per-call Limits structs so concurrent callers stay isolated and bounded. When fail_if_uncertain is false, unknown TZIDs fall back deterministically to UTC instead of PHP's process-global default timezone."
+
+[[ability]]
+id = "reader.stream_and_predecoded"
+upstream = "Reader PHP stream resources, pre-decoded JSON array input, and $options flags on readJson/readXML"
+status = "diverged"
+core = false
+reason = "Rust Reader accepts bounded in-memory byte slices (&[u8]) and UTF-8 strings (&str) with explicit Limits (plus read_single_strict, read_json_strict, and read_xml_strict for whole-upload validation) rather than PHP stream resources or pre-decoded associative arrays."

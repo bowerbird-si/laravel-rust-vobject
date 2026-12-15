@@ -8,4 +8,12 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ### Added
 
-- The package scaffold.
+- `laravel-rust-vobject-core`: framework-free Rust port of `sabre/vobject` 5.0.0:
+  - RFC 5545 iCalendar (`.ics`) and RFC 6350 / RFC 2426 vCard (`.vcf`) MimeDir parser and serializer with 75-octet UTF-8 folding, RFC 6868 parameters, property groups, quoted-printable decoding, and UTF-8 / ISO-8859-1 / Windows-1252 charset support.
+  - RFC 7265 jCal / RFC 7095 jCard JSON and RFC 6321 xCal / RFC 6351 xCard XML readers and writers (XXE- and `DOCTYPE`-free with XML predefined/numeric character reference support).
+  - Document validation and in-place repair (`ValidateOptions::REPAIR`, `PROFILE_CALDAV`, `PROFILE_CARDDAV`), vCard 2.1/3.0/4.0 -> 3.0/4.0 conversion (`convert`, `convert_with_limits`), and vCard lookup helpers (`preferred`, `get_by_type`, `get_by_types`).
+  - Date/time/duration parsing and IANA + bundled Windows/Exchange/Lotus timezone resolution (`TimeZoneUtil`).
+  - Recurrence expansion (`RRuleIterator`, `RDateIterator`, `EventIterator`, `Document::expand`), time-range queries, `FreeBusyData` / `FreeBusyGenerator`, `BirthdayCalendarGenerator`, `ICalendarSplitter` / `VCardSplitter`, and `Broker` / `ITipMessage` scheduling.
+  - Per-call `Limits` (`Limits::default_limits()`, `Limits::strict()`) and strict whole-input readers (`read_single_strict`, `read_json_strict`, `read_xml_strict`) for untrusted inputs.
+- `laravel-rust-vobject`: Laravel for Rust 0.3 adapter with `VObjectRule` upload/string validation, `VObjectResponse`, RFC HTTP inline/download/JSON/XML response helpers, `ical_attachment` / `vcard_attachment` mail helpers, and `DocumentLaravelExt`.
+- 102 PHP-generated conformance fixtures from `sabre/vobject` 5.0.0 on PHP 8.5, user documentation in `docs/`, and five `cargo-fuzz` targets under `fuzz/`.

@@ -5,6 +5,12 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+
+use crate::error::VObjectError;
+use crate::model::{Child, Component, Property, PropertyValue};
+
 /// Upstream `sabre/vobject` version string emitted in default `PRODID` values.
 pub const UPSTREAM_VERSION: &str = "5.0.0";
 
@@ -68,6 +74,104 @@ pub(crate) fn decode_windows_1252(bytes: &[u8]) -> String {
 #[must_use]
 pub(crate) fn decode_iso_8859_1(bytes: &[u8]) -> String {
     bytes.iter().map(|&b| b as char).collect()
+}
+
+/// Decodes base64 text under an explicit decoded byte cap, checking encoded length before
+/// allocating the decoded buffer.
+///
+/// When `strict` is `true`, malformed base64 returns [`VObjectError::InvalidData`]. When `false`,
+/// malformed base64 falls back to an empty byte vector (matching PHP `base64_decode` lenient
+/// handling while still enforcing `max_decoded_bytes`).
+pub(crate) fn decode_base64_bounded(
+    raw: &str,
+    max_decoded_bytes: usize,
+    strict: bool,
+) -> Result<Vec<u8>, VObjectError> {
+    let cleaned_len = raw
+        .bytes()
+        .filter(|b| !matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
+        .count();
+    let max_encoded = (max_decoded_bytes / 3).saturating_add(2).saturating_mul(4);
+    if cleaned_len > max_encoded {
+        return Err(VObjectError::LimitExceeded {
+            limit: "max_binary_decoded_bytes",
+            detail: format!("binary value exceeded {max_decoded_bytes} decoded bytes"),
+        });
+    }
+    let mut cleaned = Vec::with_capacity(cleaned_len);
+    for b in raw.bytes() {
+        if !matches!(b, b' ' | b'\t' | b'\r' | b'\n') {
+            cleaned.push(b);
+        }
+    }
+    match BASE64.decode(&cleaned) {
+        Ok(decoded) => {
+            if decoded.len() > max_decoded_bytes {
+                return Err(VObjectError::LimitExceeded {
+                    limit: "max_binary_decoded_bytes",
+                    detail: format!("binary value exceeded {max_decoded_bytes} decoded bytes"),
+                });
+            }
+            Ok(decoded)
+        }
+        Err(_) if !strict => Ok(Vec::new()),
+        Err(err) => Err(VObjectError::InvalidData(format!(
+            "invalid base64 binary value: {err}"
+        ))),
+    }
+}
+
+/// Estimates the in-memory serialized byte footprint of a [`Component`] subtree.
+#[must_use]
+pub(crate) fn estimate_component_bytes(comp: &Component) -> usize {
+    let mut total = comp.name.len().saturating_add(32);
+    for child in comp.children() {
+        match child {
+            Child::Property(p) => total = total.saturating_add(estimate_property_bytes(p)),
+            Child::Component(c) => total = total.saturating_add(estimate_component_bytes(c)),
+        }
+    }
+    total
+}
+
+/// Estimates the in-memory byte footprint of a single [`Property`].
+#[must_use]
+pub(crate) fn estimate_property_bytes(prop: &Property) -> usize {
+    let mut total = prop.name.len().saturating_add(16);
+    if let Some(g) = &prop.group {
+        total = total.saturating_add(g.len());
+    }
+    for param in &prop.parameters {
+        total = total.saturating_add(param.name.len().saturating_add(4));
+        for v in &param.values {
+            total = total.saturating_add(v.len());
+        }
+    }
+    let val_bytes = match &prop.value {
+        PropertyValue::Parts(parts) => parts.iter().map(String::len).sum(),
+        PropertyValue::Binary(b) => b.len(),
+        PropertyValue::RawBytes(b) => b.len(),
+        PropertyValue::Recur(pairs) => pairs
+            .iter()
+            .map(|(k, vs)| k.len() + vs.iter().map(String::len).sum::<usize>())
+            .sum(),
+        PropertyValue::Floats(fs) => fs.len().saturating_mul(16),
+        PropertyValue::Boolean(_) | PropertyValue::Integer(_) => 16,
+    };
+    total.saturating_add(val_bytes)
+}
+
+/// Counts all properties in a [`Component`] subtree recursively.
+#[must_use]
+pub(crate) fn count_component_properties(comp: &Component) -> usize {
+    let mut count = 0usize;
+    for child in comp.children() {
+        match child {
+            Child::Property(_) => count = count.saturating_add(1),
+            Child::Component(c) => count = count.saturating_add(count_component_properties(c)),
+        }
+    }
+    count
 }
 
 /// Generates a random version-4 UUID string (`xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx`).

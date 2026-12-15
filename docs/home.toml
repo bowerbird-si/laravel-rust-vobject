@@ -1,5 +1,5 @@
 tagline = "Rust port of sabre/vobject: iCalendar, vCard, jCal/jCard, and xCal/xCard parsing, validation, and recurrence expansion."
-lead = "Parses, validates, repairs, converts, and expands RFC 5545 iCalendar, RFC 6350/2426 vCard, jCal/jCard JSON, and xCal/xCard XML documents with bounded resource limits for untrusted uploads and Laravel for Rust validation and response helpers. Verified against 100 PHP-generated fixtures from sabre/vobject 5.0.0."
+lead = "Parses, validates, repairs, converts, and expands RFC 5545 iCalendar, RFC 6350/2426 vCard, jCal/jCard JSON, and xCal/xCard XML documents with bounded resource limits for untrusted uploads and Laravel for Rust validation and response helpers. Verified against 102 PHP-generated fixtures from sabre/vobject 5.0.0."
 install = "cargo add --git https://github.com/bowerbird-si/laravel-rust-vobject laravel-rust-vobject"
 
 [[feature]]
@@ -56,7 +56,7 @@ RRULE:FREQ=WEEKLY;COUNT=3\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 title = "Convert vCard 3.0 to vCard 4.0 and jCard JSON"
 text = "Upgrade legacy vCard 3.0 contacts to RFC 6350 vCard 4.0 and serialize them to RFC 7095 jCard."
 lang = "rust"
-code = """
+code = '''
 use laravel_rust_vobject::{Charset, DocumentType, ReadOptions, Reader, VObjectError, Writer};
 
 fn main() -> Result<(), VObjectError> {
@@ -69,7 +69,7 @@ N:Van Placeholder;Jane;;;\r\nTEL;TYPE=WORK:+1-555-0100\r\nEND:VCARD\r\n";
     assert!(jcard.contains("\"vcard\""));
     Ok(())
 }
-"""
+'''
 
 [[example]]
 title = "Validate uploaded .ics files in Laravel"

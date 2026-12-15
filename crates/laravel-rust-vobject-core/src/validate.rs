@@ -244,27 +244,24 @@ fn validate_component(
     let mut messages = Vec::new();
     let mut counters: HashMap<String, usize> = HashMap::new();
 
-    // Validate children in grouped order (matching PHP Component::children()).
-    // We index children by name groups to match exact message order.
-    let mut seen_names: Vec<String> = Vec::new();
-    for ch in &comp.children {
+    // Validate children in grouped order (matching PHP Component::children()) in O(N).
+    let mut group_order: Vec<Vec<usize>> = Vec::new();
+    let mut group_map: HashMap<String, usize> = HashMap::new();
+    for (idx, ch) in comp.children.iter().enumerate() {
         let n = ch.name().to_ascii_uppercase();
-        if !seen_names.contains(&n) {
-            seen_names.push(n);
+        if let Some(&bucket) = group_map.get(&n) {
+            group_order[bucket].push(idx);
+        } else {
+            let bucket = group_order.len();
+            group_map.insert(n, bucket);
+            group_order.push(vec![idx]);
         }
     }
 
     let mut remove_indices: Vec<usize> = Vec::new();
     let comp_has_method = comp.first_property("METHOD").is_some();
 
-    for group_name in seen_names {
-        let indices: Vec<usize> = comp
-            .children
-            .iter()
-            .enumerate()
-            .filter(|(_, ch)| ch.name().eq_ignore_ascii_case(&group_name))
-            .map(|(idx, _)| idx)
-            .collect();
+    for indices in group_order {
         for idx in indices {
             let child_name = comp.children[idx].name().to_ascii_uppercase();
             *counters.entry(child_name).or_insert(0) += 1;

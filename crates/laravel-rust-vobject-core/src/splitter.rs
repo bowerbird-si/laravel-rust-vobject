@@ -2,7 +2,7 @@
 //!
 //! Provenance: translated from `sabre/vobject` 5.0.0 (`BSD-3-Clause`).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use crate::error::VObjectError;
 use crate::limits::{Limits, ReadOptions};
@@ -32,8 +32,9 @@ impl ICalendarSplitter {
         }
 
         let mut vtimezones: Vec<(String, Component)> = Vec::new();
-        let mut uid_order: Vec<String> = Vec::new();
-        let mut grouped: Vec<(String, Document)> = Vec::new();
+        let mut vtz_index: HashMap<String, usize> = HashMap::new();
+        let mut grouped: Vec<Document> = Vec::new();
+        let mut uid_index: HashMap<String, usize> = HashMap::new();
 
         for child in doc.root.children_grouped_order() {
             let Child::Component(comp) = child else {
@@ -44,9 +45,10 @@ impl ICalendarSplitter {
                     .first_property("TZID")
                     .map(Property::value_string)
                     .unwrap_or_default();
-                if let Some(existing) = vtimezones.iter_mut().find(|(k, _)| k == &tzid) {
-                    existing.1 = comp.clone();
+                if let Some(&idx) = vtz_index.get(&tzid) {
+                    vtimezones[idx].1 = comp.clone();
                 } else {
+                    vtz_index.insert(tzid.clone(), vtimezones.len());
                     vtimezones.push((tzid, comp.clone()));
                 }
                 continue;
@@ -62,17 +64,17 @@ impl ICalendarSplitter {
                 }
             };
 
-            if let Some((_, cal)) = grouped.iter_mut().find(|(k, _)| k == &uid) {
-                cal.root.add_component(cloned);
+            if let Some(&idx) = uid_index.get(&uid) {
+                grouped[idx].root.add_component(cloned);
             } else {
-                uid_order.push(uid.clone());
+                uid_index.insert(uid, grouped.len());
                 let mut cal = Document::new_vcalendar();
                 cal.root.add_component(cloned);
-                grouped.push((uid, cal));
+                grouped.push(cal);
             }
         }
 
-        let objects: VecDeque<Document> = grouped.into_iter().map(|(_, cal)| cal).collect();
+        let objects: VecDeque<Document> = grouped.into_iter().collect();
         Ok(Self { vtimezones, objects })
     }
 

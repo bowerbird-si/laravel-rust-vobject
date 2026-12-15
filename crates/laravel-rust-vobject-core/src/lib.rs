@@ -83,6 +83,16 @@ impl Document {
         VCardConverter::convert(self, target)
     }
 
+    /// Converts a vCard document to `target` (`DocumentType::VCard30` or `DocumentType::VCard40`)
+    /// under explicit resource [`Limits`] (for example, bounding `data:` URI binary decoding).
+    pub fn convert_with_limits(
+        &self,
+        target: DocumentType,
+        limits: Limits,
+    ) -> Result<Document, VObjectError> {
+        VCardConverter::convert_with_limits(self, target, limits)
+    }
+
     /// Expands all recurring and non-recurring events in this `VCALENDAR` within `[start, end)`
     /// into a new UTC-normalized `VCALENDAR`.
     ///

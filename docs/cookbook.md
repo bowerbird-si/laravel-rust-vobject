@@ -28,7 +28,7 @@ async fn store(Valid(form): Valid<UploadCalendar>) -> String {
 }
 ```
 
-`VObjectRule` refuses symlinks and non-regular upload paths, caps file size at `Limits::max_input_bytes`, blocks XML `DOCTYPE`/entity declarations when `VObjectFormat::Xml` is selected, and never reflects raw file content into validation messages.
+`VObjectRule` validates the entire upload as a single well-terminated document (rejecting missing `END:` terminators, trailing bytes, multi-child XML wrappers, and malformed base64 payloads), opens Unix uploads with `O_NOFOLLOW | O_NONBLOCK`, caps file size at `Limits::max_input_bytes`, blocks XML `DOCTYPE`/entity declarations, and never reflects raw file content into validation messages.
 
 ## Return inline, download, jCal, xCal, and mail attachment responses
 
@@ -67,14 +67,16 @@ fn normalize_card(raw: &str) -> Result<String, laravel_rust_vobject::VObjectErro
 }
 ```
 
-## Convert vCards between 2.1, 3.0, and 4.0 and find preferred fields
+## Convert vCards (2.1/3.0/4.0 -> 3.0 or 4.0) and find preferred fields
+
+vCard 2.1, 3.0, and 4.0 are supported as input versions; conversion targets are vCard 3.0 (`DocumentType::VCard30`) and vCard 4.0 (`DocumentType::VCard40`). Use `convert_with_limits` when converting untrusted contacts containing `data:` URIs:
 
 ```rust
-use laravel_rust_vobject::{Charset, DocumentType, ReadOptions, Reader};
+use laravel_rust_vobject::{Charset, DocumentType, Limits, ReadOptions, Reader};
 
 fn upgrade_and_lookup(vcf30: &str) -> Result<Option<String>, laravel_rust_vobject::VObjectError> {
     let card = Reader::read(vcf30, ReadOptions::NONE, Charset::Utf8)?;
-    let card4 = card.convert(DocumentType::VCard40)?;
+    let card4 = card.convert_with_limits(DocumentType::VCard40, Limits::strict())?;
     Ok(card4.preferred("EMAIL").map(|p| p.value_string()))
 }
 ```
@@ -91,9 +93,7 @@ fn compute_freebusy(ics: &str) -> Result<String, laravel_rust_vobject::VObjectEr
     let start = DateTimeParser::parse_datetime("20260101T000000Z", None)?;
     let end = DateTimeParser::parse_datetime("20260131T235959Z", None)?;
 
-    let mut generator = FreeBusyGenerator::new(Some(start), Some(end), None, None)
-        .with_limits(Limits::strict());
-    generator.set_objects(vec![cal]);
+    let generator = FreeBusyGenerator::new(Some(start), Some(end), vec![cal], None, Limits::strict())?;
     let result = generator.get_result()?;
     Ok(Writer::write(&result))
 }
@@ -104,16 +104,19 @@ fn compute_freebusy(ics: &str) -> Result<String, laravel_rust_vobject::VObjectEr
 ```rust
 use laravel_rust_vobject::{ICalendarSplitter, Limits, ReadOptions, VCardSplitter};
 
-fn split_exports(ics_bytes: &[u8], vcf_bytes: &[u8]) -> Result<(usize, usize), laravel_rust_vobject::VObjectError> {
+fn split_exports(
+    ics_bytes: &[u8],
+    vcf_bytes: &[u8],
+) -> Result<(usize, usize), laravel_rust_vobject::VObjectError> {
     let mut ical_splitter = ICalendarSplitter::new(ics_bytes, ReadOptions::NONE, Limits::strict())?;
     let mut events = 0;
-    while ical_splitter.get_next()?.is_some() {
+    while ical_splitter.next_document().is_some() {
         events += 1;
     }
 
-    let mut vcard_splitter = VCardSplitter::new(vcf_bytes, ReadOptions::NONE, Limits::strict())?;
+    let mut vcard_splitter = VCardSplitter::new(vcf_bytes, ReadOptions::NONE, Limits::strict());
     let mut cards = 0;
-    while vcard_splitter.get_next()?.is_some() {
+    while vcard_splitter.next_document()?.is_some() {
         cards += 1;
     }
 
@@ -124,11 +127,11 @@ fn split_exports(ics_bytes: &[u8], vcf_bytes: &[u8]) -> Result<(usize, usize), l
 ## Generate and process iTIP meeting invites
 
 ```rust
-use laravel_rust_vobject::{Charset, ITipBroker, ReadOptions, Reader};
+use laravel_rust_vobject::{Broker, Charset, Limits, ReadOptions, Reader};
 
 fn send_invite(ics: &str, organizer_uri: &str) -> Result<usize, laravel_rust_vobject::VObjectError> {
     let cal = Reader::read(ics, ReadOptions::NONE, Charset::Utf8)?;
-    let broker = ITipBroker::new();
+    let broker = Broker::new().with_limits(Limits::strict());
     let messages = broker.parse_event(Some(&cal), &[organizer_uri], None)?;
     Ok(messages.len())
 }
