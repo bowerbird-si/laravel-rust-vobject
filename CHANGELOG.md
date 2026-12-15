@@ -6,6 +6,8 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
 ### Added
 
 - `laravel-rust-vobject-core`: framework-free Rust port of `sabre/vobject` 5.0.0:

@@ -1,6 +1,6 @@
 tagline = "Rust port of sabre/vobject: iCalendar, vCard, jCal/jCard, and xCal/xCard parsing, validation, and recurrence expansion."
 lead = "Parses, validates, repairs, converts, and expands RFC 5545 iCalendar, RFC 6350/2426 vCard, jCal/jCard JSON, and xCal/xCard XML documents with bounded resource limits for untrusted uploads and Laravel for Rust validation and response helpers. Verified against 102 PHP-generated fixtures from sabre/vobject 5.0.0."
-install = "cargo add --git https://github.com/bowerbird-si/laravel-rust-vobject laravel-rust-vobject"
+install = "cargo add laravel-rust-vobject"
 
 [[feature]]
 title = "iCalendar, vCard, jCal/jCard, and xCal/xCard"
@@ -8,7 +8,7 @@ text = "Reads and writes RFC 5545 (.ics), RFC 6350/2426 (.vcf), RFC 7265/7095 JS
 
 [[feature]]
 title = "Validation, repair, and vCard conversion"
-text = "Runs CalDAV and CardDAV profile checks, repairs missing required properties and malformed dates in place, and converts contacts across vCard 2.1, 3.0, and 4.0."
+text = "Runs CalDAV and CardDAV profile checks, repairs missing required properties and malformed dates in place, and converts vCard 2.1, 3.0, and 4.0 contacts to 3.0 or 4.0."
 
 [[feature]]
 title = "Recurrence expansion, free-busy, and iTIP"

@@ -29,7 +29,7 @@ Default bounds reject files over 10 MiB, lines over 64 KiB, documents with more 
 `TimeZoneUtil::get_timezone(tzid, vcalendar, fail_if_uncertain)` checks IANA identifiers, `GMT±HHMM`, bundled Windows/Exchange/Lotus timezone tables, and `VTIMEZONE` `X-LIC-LOCATION` / `X-MICROSOFT-CDO-TZID` properties.
 
 - Pass `Some(&cal.root)` as `vcalendar` whenever resolving a `TZID` from a `VCALENDAR` so custom `VTIMEZONE` blocks are consulted.
-- Pass `fail_if_uncertain = false` to fall back to UTC (matching `sabre/vobject`'s default), or `true` to receive `VObjectError::InvalidArgument` for unknown identifiers.
+- Pass `fail_if_uncertain = false` to fall back to UTC, or `true` to receive `VObjectError::InvalidArgument` for unknown identifiers.
 
 ## `VObjectRule` rejects a file that `Reader::read` accepted
 

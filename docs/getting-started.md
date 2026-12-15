@@ -8,14 +8,14 @@ Add `laravel-rust-vobject` to your Laravel for Rust project's `Cargo.toml`:
 
 ```toml
 [dependencies]
-laravel-rust-vobject = { git = "https://github.com/bowerbird-si/laravel-rust-vobject" }
+laravel-rust-vobject = "0.1"
 ```
 
 If you do not use Laravel for Rust and only need the parser, validator, recurrence engine, and converters, depend on the framework-free core crate instead:
 
 ```toml
 [dependencies]
-laravel-rust-vobject-core = { git = "https://github.com/bowerbird-si/laravel-rust-vobject" }
+laravel-rust-vobject-core = "0.1"
 ```
 
 `laravel-rust-vobject` requires Rust 1.99 or newer and `laravel-rust` 0.3.
