@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::Path;
 
 use laravel::http::UploadedFile;
-use laravel::validation::{Field, InputValue, Rule, RuleError, ValidationRule};
+use laravel::validation::{Field, Rule, RuleError, ValidationRule};
 use laravel_rust_vobject_core::{Charset, Document, Limits, ReadOptions, Reader, ValidateOptions};
 
 /// Expected vObject document kind for [`VObjectRule`].
@@ -265,35 +265,34 @@ impl ValidationRule for VObjectRule {
         };
         let message = self.message.as_deref().unwrap_or_else(|| self.default_message());
 
-        match value {
-            InputValue::File(file) => {
-                if self.validate_uploaded_file(file) {
-                    Ok(())
-                } else {
-                    Err(field.reject(message))
-                }
-            }
-            InputValue::String(s) => {
-                if self.validate_bytes(s.as_bytes()) {
-                    Ok(())
-                } else {
-                    Err(field.reject(message))
-                }
-            }
-            InputValue::Array(items) => {
-                for item in items {
-                    let ok = match item {
-                        InputValue::File(file) => self.validate_uploaded_file(file),
-                        InputValue::String(s) => self.validate_bytes(s.as_bytes()),
-                        _ => false,
-                    };
-                    if !ok {
-                        return Err(field.reject(message));
-                    }
-                }
+        if let Some(file) = value.as_file() {
+            if self.validate_uploaded_file(file) {
                 Ok(())
+            } else {
+                Err(field.reject(message))
             }
-            _ => Err(field.reject(message)),
+        } else if let Some(s) = value.as_str() {
+            if self.validate_bytes(s.as_bytes()) {
+                Ok(())
+            } else {
+                Err(field.reject(message))
+            }
+        } else if let Some(items) = value.as_array() {
+            for item in items {
+                let ok = if let Some(file) = item.as_file() {
+                    self.validate_uploaded_file(file)
+                } else if let Some(s) = item.as_str() {
+                    self.validate_bytes(s.as_bytes())
+                } else {
+                    false
+                };
+                if !ok {
+                    return Err(field.reject(message));
+                }
+            }
+            Ok(())
+        } else {
+            Err(field.reject(message))
         }
     }
 }
