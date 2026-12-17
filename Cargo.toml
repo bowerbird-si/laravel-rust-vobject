@@ -4,7 +4,7 @@ members = ["crates/*"]
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT AND BSD-3-Clause AND Unicode-DFS-2016"
@@ -15,7 +15,7 @@ authors = ["Bowerbird SI"]
 [workspace.dependencies]
 base64 = "0.23"
 jiff = { version = "1", features = ["tzdb-bundle-always"] }
-laravel-rust = { version = "0.3", default-features = false }
+laravel-rust = { version = "0.4", default-features = false }
 quick-xml = "0.41"
 # 1.0.157 is the first version without RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
 serde_json = { version = "1.0.157", features = ["preserve_order"] }

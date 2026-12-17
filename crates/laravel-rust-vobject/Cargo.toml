@@ -16,7 +16,7 @@ authors.workspace = true
 
 [dependencies]
 laravel-rust.workspace = true
-laravel-rust-vobject-core = { version = "0.1.0", path = "../laravel-rust-vobject-core" }
+laravel-rust-vobject-core = { version = "0.2.0", path = "../laravel-rust-vobject-core" }
 thiserror.workspace = true
 
 [target.'cfg(unix)'.dependencies]
