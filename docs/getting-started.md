@@ -8,17 +8,17 @@ Add `laravel-rust-vobject` to your Laravel for Rust project's `Cargo.toml`:
 
 ```toml
 [dependencies]
-laravel-rust-vobject = "0.2"
+laravel-rust-vobject = "0.3"
 ```
 
 If you do not use Laravel for Rust and only need the parser, validator, recurrence engine, and converters, depend on the framework-free core crate instead:
 
 ```toml
 [dependencies]
-laravel-rust-vobject-core = "0.2"
+laravel-rust-vobject-core = "0.3"
 ```
 
-`laravel-rust-vobject` requires Rust 1.99 or newer and `laravel-rust` 0.4.
+`laravel-rust-vobject` requires Rust 1.99 or newer and `laravel-rust` 0.5.
 
 ## Parse, validate, and expand an iCalendar file
 
