@@ -103,7 +103,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-vobject/blob/main/d
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-18 tests · 102 PHP fixtures · 5 fuzz targets (counted by `kit readme`)
+29 tests · 102 PHP fixtures · 5 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

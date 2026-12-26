@@ -6,6 +6,8 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-26
+
 ### Fixed
 
 - xCal and xCard: a namespace name written with character references, such as `icalendar&#45;2.0`, is decoded before it is compared, as PHP's parser reads it. The port refused such a document, or read the elements of that namespace as `XML` properties instead of the properties they are.
