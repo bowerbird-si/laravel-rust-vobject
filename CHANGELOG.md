@@ -6,6 +6,17 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Fixed
+
+- xCal and xCard: a namespace name written with character references, such as `icalendar&#45;2.0`, is decoded before it is compared, as PHP's parser reads it. The port refused such a document, or read the elements of that namespace as `XML` properties instead of the properties they are.
+- xCal and xCard: an element or an attribute whose namespace prefix is not declared, and a prefix declared with an empty namespace name, are refused with `VObjectError::Xml`. PHP's parser refuses both; the port read the document and turned those elements into `XML` properties.
+
+### Changed
+
+- xCal and xCard: at most 256 namespace declarations may be in scope at one time. A document with more is refused with `VObjectError::LimitExceeded` and the limit `max_xml_namespace_declarations`; before, any number was read. See [Security](docs/security.md).
+- xCal and xCard: a declaration that XML forbids is refused with a fixed message that no longer repeats the document's text. The default namespace bound to the namespace of `xml` or `xmlns` is refused too, as PHP's parser refuses it; before, the port read the document.
+- xCal and xCard: namespace names are resolved once per declaration.
+
 ## [0.3.0] - 2026-12-24
 
 Requires `laravel-rust` 0.5 (was 0.4).

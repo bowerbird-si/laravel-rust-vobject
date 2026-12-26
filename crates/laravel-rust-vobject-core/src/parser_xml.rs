@@ -4,8 +4,9 @@
 
 use std::collections::HashMap;
 
+use quick_xml::events::attributes::Attribute;
 use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
-use quick_xml::{NsReader, Writer as XmlWriter};
+use quick_xml::{Reader as Tokenizer, Writer as XmlWriter};
 use serde_json::Value;
 
 use crate::datetime::DateTimeParser;
@@ -21,6 +22,23 @@ pub const XCAL_NAMESPACE: &str = "urn:ietf:params:xml:ns:icalendar-2.0";
 /// RFC 6351 xCard XML namespace.
 pub const XCARD_NAMESPACE: &str = "urn:ietf:params:xml:ns:vcard-4.0";
 
+/// The namespace of the `xml` prefix, which every document may use without declaring it.
+const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
+
+/// The namespace of the `xmlns` prefix, which no declaration may bind a prefix to.
+const XMLNS_NAMESPACE: &str = "http://www.w3.org/2000/xmlns/";
+
+/// The most namespace declarations in scope at one time.
+///
+/// A lookup of a namespace walks the declarations in scope, the latest first. The declarations of an
+/// element are among its attributes, so the attribute limit of an element bounds them there; this
+/// bounds them over all the open elements together.
+const MAX_NAMESPACE_DECLARATIONS: usize = 256;
+
+const RESERVED_PREFIX: &str = "a namespace declaration binds a prefix that XML reserves";
+const EMPTY_NAMESPACE: &str = "a namespace prefix is declared with an empty namespace name";
+const UNDECLARED_PREFIX: &str = "an element or an attribute uses a namespace prefix that is not declared";
+
 #[derive(Debug, Clone)]
 struct XmlNode {
     ns_id: u32,
@@ -30,6 +48,10 @@ struct XmlNode {
     text: String,
 }
 
+/// The namespaces of a document, each by a number.
+///
+/// A namespace name is resolved once, where a declaration says it. An element holds the number of
+/// its namespace and never looks at the bytes of the name.
 #[derive(Debug, Default)]
 struct NsPool {
     uris: Vec<String>,
@@ -66,6 +88,21 @@ impl NsPool {
     fn get(&self, id: u32) -> &str {
         self.uris.get(id as usize).map_or("", String::as_str)
     }
+}
+
+/// A prefix and the namespace a declaration bound it to.
+struct Binding {
+    prefix: Box<str>,
+    ns_id: u32,
+}
+
+/// The namespace bound to a prefix: that of its latest declaration in scope.
+fn lookup(bindings: &[Binding], prefix: &str) -> Option<u32> {
+    bindings
+        .iter()
+        .rev()
+        .find(|binding| binding.prefix.as_ref() == prefix)
+        .map(|binding| binding.ns_id)
 }
 
 /// Parses an xCal or xCard XML string into a [`Document`] without external entity resolution.
@@ -178,13 +215,13 @@ fn parse_xml_mode(
 }
 
 fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObjectError> {
-    let mut reader = NsReader::from_str(input);
+    // The parser under this function only splits the document: the namespaces are kept here.
+    let mut reader = Tokenizer::from_str(input);
     reader.config_mut().check_end_names = true;
 
     let mut pool = NsPool::new();
     let mut stack: Vec<XmlNode> = Vec::new();
     let mut root: Option<XmlNode> = None;
-    let mut buf = Vec::new();
     let mut node_count = 0usize;
     let mut bytes_used = 0usize;
     let max_nodes = limits
@@ -194,11 +231,22 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObj
         .max(4096);
     let max_retained_bytes = limits.max_input_bytes.saturating_mul(2).max(64 * 1024);
     let max_attrs_per_elem = limits.max_parameters_per_property.saturating_add(8);
+    // The declarations in scope: the prefix each binds and the namespace, the latest last. The
+    // first is the `xml` prefix, which every document may use.
+    let mut bindings: Vec<Binding> = vec![Binding {
+        prefix: "xml".into(),
+        ns_id: pool
+            .intern(XML_NAMESPACE, &mut bytes_used, usize::MAX)
+            .unwrap_or(0),
+    }];
+    // How many declarations the open elements made: the bindings a lookup of a namespace walks.
+    let mut in_scope = 0usize;
+    // The declarations of each open element, to take out of the scope when the element closes.
+    let mut open_declarations: Vec<usize> = Vec::new();
 
     loop {
-        buf.clear();
-        let (ns_res, event) = reader
-            .read_resolved_event_into(&mut buf)
+        let event = reader
+            .read_event()
             .map_err(|e| VObjectError::Xml(e.to_string()))?;
 
         match event {
@@ -224,8 +272,19 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObj
                         detail: format!("XML element count exceeded {max_nodes}"),
                     });
                 }
-                let ns_id = intern_ns_res(&mut pool, ns_res, &mut bytes_used, max_retained_bytes)?;
-                let node = start_to_node(ns_id, &e, max_attrs_per_elem, &mut bytes_used, max_retained_bytes)?;
+                let before = bindings.len();
+                let node = start_to_node(
+                    &e,
+                    &mut bindings,
+                    in_scope,
+                    &mut pool,
+                    max_attrs_per_elem,
+                    &mut bytes_used,
+                    max_retained_bytes,
+                )?;
+                let declared = bindings.len() - before;
+                in_scope += declared;
+                open_declarations.push(declared);
                 stack.push(node);
             }
             Event::Empty(e) => {
@@ -245,8 +304,18 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObj
                         detail: format!("XML element count exceeded {max_nodes}"),
                     });
                 }
-                let ns_id = intern_ns_res(&mut pool, ns_res, &mut bytes_used, max_retained_bytes)?;
-                let node = start_to_node(ns_id, &e, max_attrs_per_elem, &mut bytes_used, max_retained_bytes)?;
+                // An empty element declares namespaces for itself only.
+                let before = bindings.len();
+                let node = start_to_node(
+                    &e,
+                    &mut bindings,
+                    in_scope,
+                    &mut pool,
+                    max_attrs_per_elem,
+                    &mut bytes_used,
+                    max_retained_bytes,
+                )?;
+                bindings.truncate(before);
                 if let Some(parent) = stack.last_mut() {
                     parent.children.push(node);
                 } else {
@@ -325,6 +394,9 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObj
                 let finished = stack
                     .pop()
                     .ok_or_else(|| VObjectError::Xml("unexpected closing XML tag".to_owned()))?;
+                let declared = open_declarations.pop().unwrap_or_default();
+                in_scope = in_scope.saturating_sub(declared);
+                bindings.truncate(bindings.len() - declared);
                 if let Some(parent) = stack.last_mut() {
                     parent.children.push(finished);
                 } else {
@@ -347,32 +419,77 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObj
     Ok((root, pool))
 }
 
-fn intern_ns_res(
+/// Binds the prefix of a namespace declaration to the namespace it declares. The name is read as an
+/// attribute value: its references decoded, a whitespace character written in it a space. It is
+/// resolved here, once per declaration, whatever its length.
+///
+/// `in_scope` is how many declarations are in scope before this one, the declarations of the
+/// element itself included.
+fn bind(
+    a: &Attribute<'_>,
+    key: &str,
+    bindings: &mut Vec<Binding>,
+    in_scope: usize,
     pool: &mut NsPool,
-    ns_res: quick_xml::name::ResolveResult<'_>,
     bytes_used: &mut usize,
     max_bytes: usize,
-) -> Result<u32, VObjectError> {
-    match ns_res {
-        quick_xml::name::ResolveResult::Bound(n) => {
-            let s = std::str::from_utf8(n.as_ref()).unwrap_or("");
-            pool.intern(s, bytes_used, max_bytes)
-        }
-        quick_xml::name::ResolveResult::Unbound | quick_xml::name::ResolveResult::Unknown(_) => Ok(0),
+) -> Result<(), VObjectError> {
+    // `xmlns` declares the default namespace, `xmlns:p` the prefix `p`.
+    let prefix = key.strip_prefix("xmlns:").unwrap_or("");
+    let uri = a
+        .normalized_value(quick_xml::XmlVersion::default())
+        .map_err(|err| VObjectError::Xml(err.to_string()))?;
+    let uri = uri.as_ref();
+    let reserved = match prefix {
+        "xml" => uri != XML_NAMESPACE,
+        "xmlns" => true,
+        _ => uri == XML_NAMESPACE || uri == XMLNS_NAMESPACE,
+    };
+    if reserved {
+        return Err(VObjectError::Xml(RESERVED_PREFIX.to_owned()));
     }
+    if !prefix.is_empty() && uri.is_empty() {
+        return Err(VObjectError::Xml(EMPTY_NAMESPACE.to_owned()));
+    }
+    // The `xml` prefix is bound from the start: a declaration of it adds nothing.
+    if prefix == "xml" {
+        return Ok(());
+    }
+    if in_scope.saturating_add(1) > MAX_NAMESPACE_DECLARATIONS {
+        return Err(VObjectError::LimitExceeded {
+            limit: "max_xml_namespace_declarations",
+            detail: format!("XML namespace declarations in scope exceeded {MAX_NAMESPACE_DECLARATIONS}"),
+        });
+    }
+    let ns_id = pool.intern(uri, bytes_used, max_bytes)?;
+    bindings.push(Binding {
+        prefix: prefix.into(),
+        ns_id,
+    });
+    Ok(())
 }
 
+/// Reads a start tag into a node: its attributes, the namespaces its declarations bind, and the
+/// namespace of its name. The declarations of the element are in scope over its whole start tag, so
+/// its name and its attributes may use a prefix that the tag declares.
+///
+/// The bindings the tag adds are left in `bindings`; the caller takes them out for an element that
+/// closes at once.
+#[allow(clippy::too_many_arguments)]
 fn start_to_node(
-    ns_id: u32,
     e: &BytesStart<'_>,
+    bindings: &mut Vec<Binding>,
+    in_scope: usize,
+    pool: &mut NsPool,
     max_attrs: usize,
     bytes_used: &mut usize,
     max_bytes: usize,
 ) -> Result<XmlNode, VObjectError> {
-    let local = e.local_name();
-    let name = std::str::from_utf8(local.as_ref())
-        .map_err(|err| VObjectError::Xml(err.to_string()))?
-        .to_owned();
+    let raw_name = e.name();
+    let raw_name =
+        std::str::from_utf8(raw_name.as_ref()).map_err(|err| VObjectError::Xml(err.to_string()))?;
+    let (prefix, local) = raw_name.split_once(':').unwrap_or(("", raw_name));
+    let name = local.to_owned();
     *bytes_used = bytes_used.saturating_add(name.len().saturating_add(32));
     if *bytes_used > max_bytes {
         return Err(VObjectError::LimitExceeded {
@@ -382,6 +499,9 @@ fn start_to_node(
     }
     let mut attrs = Vec::new();
     let mut raw_attr_count = 0usize;
+    let before = bindings.len();
+    // First the declarations. They are in scope over the whole start tag: for the name of the
+    // element, and for an attribute that comes before them.
     for a in e.attributes().with_checks(false) {
         let a = a.map_err(|err| VObjectError::Xml(err.to_string()))?;
         raw_attr_count += 1;
@@ -393,7 +513,29 @@ fn start_to_node(
         }
         let key = std::str::from_utf8(a.key.as_ref()).map_err(|err| VObjectError::Xml(err.to_string()))?;
         if key == "xmlns" || key.starts_with("xmlns:") {
+            bind(
+                &a,
+                key,
+                bindings,
+                in_scope + (bindings.len() - before),
+                pool,
+                bytes_used,
+                max_bytes,
+            )?;
+        }
+    }
+    // Then the attributes. One with a prefix is in that namespace, and the prefix must be declared:
+    // it is looked up by its short name, never through the bytes of the namespace name.
+    for a in e.attributes().with_checks(false) {
+        let a = a.map_err(|err| VObjectError::Xml(err.to_string()))?;
+        let key = std::str::from_utf8(a.key.as_ref()).map_err(|err| VObjectError::Xml(err.to_string()))?;
+        if key == "xmlns" || key.starts_with("xmlns:") {
             continue;
+        }
+        if let Some((attr_prefix, _)) = key.split_once(':')
+            && lookup(bindings, attr_prefix).is_none()
+        {
+            return Err(VObjectError::Xml(UNDECLARED_PREFIX.to_owned()));
         }
         let val = a
             .normalized_value(quick_xml::XmlVersion::default())
@@ -408,6 +550,12 @@ fn start_to_node(
         }
         attrs.push((key.to_owned(), val));
     }
+    // A name without a prefix is in the default namespace, when one is declared.
+    let ns_id = match lookup(bindings, prefix) {
+        Some(ns_id) => ns_id,
+        None if prefix.is_empty() => 0,
+        None => return Err(VObjectError::Xml(UNDECLARED_PREFIX.to_owned())),
+    };
     Ok(XmlNode {
         ns_id,
         name,

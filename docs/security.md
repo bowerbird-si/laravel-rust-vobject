@@ -34,7 +34,11 @@ let doc = Reader::read_single_strict(untrusted_bytes, ReadOptions::NONE, Charset
 `Reader::read_xml`, `Reader::read_xml_with_limits`, and `Reader::read_xml_strict` parse XML with `quick-xml` in pure Rust without external entity resolution:
 
 - Any `<!DOCTYPE ...>` declaration or non-predefined entity reference is rejected immediately with `VObjectError::Xml`, preventing XXE and billion-laughs entity expansion while preserving the five standard XML predefined entities (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`) and numeric character references.
-- Namespaces are interned during event streaming, and total XML elements, attributes per element, depth (`max_xml_depth`), and retained text bytes are bounded while consuming events.
+- A namespace name is resolved once, at its declaration, after its character references are decoded; an element refers to that declaration and never reads the name again.
+- At most 256 namespace declarations are in scope at one time. A document with more is refused with `VObjectError::LimitExceeded` and the limit `max_xml_namespace_declarations`. This bound is fixed; it is not a field of `Limits`.
+- The declarations of an element are among its attributes and count towards the attribute limit of an element, which is `max_parameters_per_property` plus 8 (136 by default, 72 under `Limits::strict()`).
+- An element or an attribute whose namespace prefix is not declared, a prefix declared with an empty namespace name, and a declaration that XML forbids (`xml` bound to another namespace, `xmlns` bound, or a prefix or the default namespace bound to the namespace of `xml` or `xmlns`) are refused with `VObjectError::Xml`, as PHP's parser refuses them.
+- Total XML elements, attributes per element, depth (`max_xml_depth`), and retained text bytes are bounded while consuming events.
 - Multiple top-level XML roots, nested `<group>` elements, and reserved MimeDir property names (`BEGIN`/`END`) are rejected.
 
 ## Laravel upload and response hardening

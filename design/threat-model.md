@@ -55,6 +55,10 @@ Additional controls:
 - **XXE and entity expansion prevention**: XML parsing uses `quick-xml` in pure Rust, which never
   resolves external entities, never fetches external DTDs or network resources, and rejects `<!DOCTYPE`
   / `<!ENTITY` declarations by default.
+- **Bounded namespace lookups**: a namespace name is resolved once, at its declaration, and an
+  element refers to that declaration. At most 256 namespace declarations are in scope at one time
+  (a fixed bound, not a `Limits` field), and the declarations of an element count towards its
+  attribute limit (`max_parameters_per_property` plus 8).
 - **No external network I/O**: the core and adapter perform zero network requests (no URL fetching
   for `PHOTO;VALUE=URI`, `ATTACH`, `TZURL`, or XML namespaces).
 - **No regex catastrophic backtracking**: MimeDir lexing, parameter parsing, date/time parsing, and
