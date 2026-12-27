@@ -6,6 +6,25 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
+Requires `laravel-rust` 0.7 (was 0.5).
+
+### Changed
+
+- **Breaking:** requires `laravel-rust` 0.7 (was 0.5).
+
+### Migration from 0.3
+Update your dependencies in `Cargo.toml`.
+
+```toml
+[dependencies]
+laravel-rust = "0.7"
+laravel-rust-vobject = "0.4"
+```
+
+If you use only `laravel-rust-vobject-core`, update it to `"0.4"`. The core crate remains independent of Laravel.
+
 ## [0.3.1] - 2026-12-26
 
 ### Fixed

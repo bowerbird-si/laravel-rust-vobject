@@ -13,7 +13,7 @@ that PHP itself generates.
 
 ```toml
 [dependencies]
-laravel-rust-vobject = "0.3"
+laravel-rust-vobject = "0.4"
 ```
 
 ```rust
@@ -98,7 +98,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-vobject/blob/main/d
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-vobject` | `laravel-rust` 0.5 | 0.5.0 | 0.5.0 | 1.99 |
+| `laravel-rust-vobject` | `laravel-rust` 0.7 | 0.7.0 | 0.7.0 | 1.99 |
 | `laravel-rust-vobject-core` | none | — | — | 1.99 |
 <!-- /kit:compatibility -->
 
