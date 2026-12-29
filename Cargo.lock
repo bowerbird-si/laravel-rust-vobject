@@ -1985,7 +1985,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-vobject"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "laravel-rust",
  "laravel-rust-vobject-core",
@@ -1998,7 +1998,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-vobject-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64",
  "jiff",
