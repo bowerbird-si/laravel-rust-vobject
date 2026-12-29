@@ -23,7 +23,7 @@ command = "conformance/generate.sh"
 outputs = ["conformance/fixtures"]
 
 [fixtures]
-count = 102
+count = 105
 source = "self"
 
 [parity]
@@ -167,6 +167,9 @@ tests = [
     "conformance/cases/xcal_xcard.json#xcal-read-char-references",
     "conformance/cases/xcal_xcard.json#xcard-read-char-references",
     "conformance/cases/xcal_xcard.json#xcal-read-error-unsupported-ns",
+    "conformance/cases/xcal_xcard.json#xcal-read-error-dup-attr",
+    "conformance/cases/xcal_xcard.json#xcal-read-error-dup-xmlns-prefix",
+    "conformance/cases/xcal_xcard.json#xcal-read-error-dup-ns-attr",
 ]
 
 [[ability]]
@@ -442,3 +445,17 @@ upstream = "Reader PHP stream resources, pre-decoded JSON array input, and $opti
 status = "diverged"
 core = false
 reason = "Rust Reader accepts bounded in-memory byte slices (&[u8]) and UTF-8 strings (&str) with explicit Limits (plus read_single_strict, read_json_strict, and read_xml_strict for whole-upload validation) rather than PHP stream resources or pre-decoded associative arrays."
+
+[[ability]]
+id = "reader.xml_foreign_prefixed_attributes"
+upstream = "Parser\\XML foreign-namespace XML property prefixed attributes"
+status = "diverged"
+core = false
+reason = "When an xCal or xCard XML property carries prefixed attributes, the port writes valid XML attributes (keeping xml:* and declaring generated ns1/ns2 prefixes for other namespaces) matching laravel-go-vobject, instead of Clark-notation attribute names."
+
+[[ability]]
+id = "reader.xml_foreign_children"
+upstream = "Parser\\XML foreign-namespace XML property child elements"
+status = "diverged"
+core = false
+reason = "When an xCal or xCard XML property contains child elements, the port preserves the child XML elements and mixed text within the configured byte limits (matching laravel-go-vobject), instead of converting child elements to the literal string Array."

@@ -6,6 +6,14 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Changed
+
+- xCal and xCard XML parsing now refuses elements with duplicate attributes (repeated attribute names, repeated `xmlns`/`xmlns:*` declarations, and two prefixes bound to the same namespace with the same local attribute name) with `VObjectError::Xml`, matching `sabre/vobject` 5.0.0; documents that were previously read are now refused (#12).
+
+### Fixed
+
+- Foreign-namespace `XML` properties in xCal and xCard documents now preserve prefixed attributes (as valid XML using `xml:*` and generated `nsN` prefixes) and child elements within the configured byte limits, matching `laravel-go-vobject` (#11).
+
 ## [0.4.0] - 2026-12-27
 
 Requires `laravel-rust` 0.7 (was 0.5).

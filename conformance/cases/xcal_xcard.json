@@ -48,6 +48,24 @@
       "ability": "reader.read_xml",
       "op": "xml_read_error",
       "input": "<icalendar><unclosed>"
+    },
+    {
+      "id": "xcal-read-error-dup-attr",
+      "ability": "reader.read_xml",
+      "op": "xml_read_error",
+      "input": "<icalendar xmlns=\"urn:ietf:params:xml:ns:icalendar-2.0\"><vcalendar><properties><summary a=\"1\" a=\"2\"><text>x</text></summary></properties></vcalendar></icalendar>"
+    },
+    {
+      "id": "xcal-read-error-dup-xmlns-prefix",
+      "ability": "reader.read_xml",
+      "op": "xml_read_error",
+      "input": "<icalendar xmlns=\"urn:ietf:params:xml:ns:icalendar-2.0\"><vcalendar><properties><summary xmlns:p=\"urn:x\" xmlns:p=\"urn:x\"><text>x</text></summary></properties></vcalendar></icalendar>"
+    },
+    {
+      "id": "xcal-read-error-dup-ns-attr",
+      "ability": "reader.read_xml",
+      "op": "xml_read_error",
+      "input": "<icalendar xmlns=\"urn:ietf:params:xml:ns:icalendar-2.0\"><vcalendar><properties><summary xmlns:p=\"urn:x\" xmlns:q=\"urn:x\" p:a=\"1\" q:a=\"2\"><text>x</text></summary></properties></vcalendar></icalendar>"
     }
   ]
 }

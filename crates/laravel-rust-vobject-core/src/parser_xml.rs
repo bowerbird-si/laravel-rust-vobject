@@ -2,7 +2,8 @@
 //!
 //! Provenance: translated from `sabre/vobject` 5.0.0 (`BSD-3-Clause`) and `sabre/xml` 4.1.0 (`BSD-3-Clause`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use quick_xml::events::attributes::Attribute;
 use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
@@ -35,16 +36,34 @@ const XMLNS_NAMESPACE: &str = "http://www.w3.org/2000/xmlns/";
 /// bounds them over all the open elements together.
 const MAX_NAMESPACE_DECLARATIONS: usize = 256;
 
+const NO_NAMESPACE_ID: u32 = 0;
+const XML_NAMESPACE_ID: u32 = 1;
+
 const RESERVED_PREFIX: &str = "a namespace declaration binds a prefix that XML reserves";
 const EMPTY_NAMESPACE: &str = "a namespace prefix is declared with an empty namespace name";
 const UNDECLARED_PREFIX: &str = "an element or an attribute uses a namespace prefix that is not declared";
+const DUPLICATE_ATTRIBUTE: &str = "an element has the same attribute more than once";
+
+#[derive(Debug, Clone)]
+struct XmlAttr {
+    ns_id: u32,
+    local: String,
+    value: String,
+}
+
+#[derive(Debug, Clone)]
+enum XmlContent {
+    Text(Range<usize>),
+    Child(usize),
+}
 
 #[derive(Debug, Clone)]
 struct XmlNode {
     ns_id: u32,
     name: String,
-    attrs: Vec<(String, String)>,
+    attrs: Vec<XmlAttr>,
     children: Vec<XmlNode>,
+    items: Vec<XmlContent>,
     text: String,
 }
 
@@ -65,6 +84,7 @@ impl NsPool {
             index: HashMap::new(),
         };
         let _ = pool.intern("", &mut 0, usize::MAX);
+        let _ = pool.intern(XML_NAMESPACE, &mut 0, usize::MAX);
         pool
     }
 
@@ -235,9 +255,7 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObj
     // first is the `xml` prefix, which every document may use.
     let mut bindings: Vec<Binding> = vec![Binding {
         prefix: "xml".into(),
-        ns_id: pool
-            .intern(XML_NAMESPACE, &mut bytes_used, usize::MAX)
-            .unwrap_or(0),
+        ns_id: XML_NAMESPACE_ID,
     }];
     // How many declarations the open elements made: the bindings a lookup of a namespace walks.
     let mut in_scope = 0usize;
@@ -317,7 +335,7 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObj
                 )?;
                 bindings.truncate(before);
                 if let Some(parent) = stack.last_mut() {
-                    parent.children.push(node);
+                    push_child(parent, node);
                 } else {
                     root = Some(node);
                 }
@@ -332,7 +350,7 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObj
                             detail: "XML retained text budget exceeded".to_owned(),
                         });
                     }
-                    cur.text.push_str(&decoded);
+                    push_text(cur, &decoded);
                 } else if !decoded.bytes().all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n')) {
                     return Err(VObjectError::Xml(
                         "unexpected non-whitespace text outside XML root element".to_owned(),
@@ -356,7 +374,8 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObj
                             detail: "XML retained text budget exceeded".to_owned(),
                         });
                     }
-                    cur.text.push(ch);
+                    let mut buf = [0u8; 4];
+                    push_text(cur, ch.encode_utf8(&mut buf));
                 } else {
                     let name = e.decode().map_err(|err| VObjectError::Xml(err.to_string()))?;
                     let Some(resolved) = quick_xml::escape::resolve_xml_entity(&name) else {
@@ -371,7 +390,7 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObj
                             detail: "XML retained text budget exceeded".to_owned(),
                         });
                     }
-                    cur.text.push_str(resolved);
+                    push_text(cur, resolved);
                 }
             }
             Event::CData(e) => {
@@ -388,7 +407,7 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObj
                         detail: "XML retained text budget exceeded".to_owned(),
                     });
                 }
-                cur.text.push_str(s);
+                push_text(cur, s);
             }
             Event::End(_) => {
                 let finished = stack
@@ -398,7 +417,7 @@ fn parse_xml_tree(input: &str, limits: Limits) -> Result<(XmlNode, NsPool), VObj
                 in_scope = in_scope.saturating_sub(declared);
                 bindings.truncate(bindings.len() - declared);
                 if let Some(parent) = stack.last_mut() {
-                    parent.children.push(finished);
+                    push_child(parent, finished);
                 } else {
                     if root.is_some() {
                         return Err(VObjectError::Xml("multiple XML root elements".to_owned()));
@@ -499,6 +518,8 @@ fn start_to_node(
     }
     let mut attrs = Vec::new();
     let mut raw_attr_count = 0usize;
+    let mut seen_decls: HashSet<&str> = HashSet::new();
+    let mut seen_attrs: HashSet<(u32, &str)> = HashSet::new();
     let before = bindings.len();
     // First the declarations. They are in scope over the whole start tag: for the name of the
     // element, and for an attribute that comes before them.
@@ -511,8 +532,12 @@ fn start_to_node(
                 detail: format!("XML attribute count exceeded {max_attrs}"),
             });
         }
-        let key = std::str::from_utf8(a.key.as_ref()).map_err(|err| VObjectError::Xml(err.to_string()))?;
+        let key =
+            std::str::from_utf8(a.key.into_inner()).map_err(|err| VObjectError::Xml(err.to_string()))?;
         if key == "xmlns" || key.starts_with("xmlns:") {
+            if !seen_decls.insert(key) {
+                return Err(VObjectError::Xml(DUPLICATE_ATTRIBUTE.to_owned()));
+            }
             bind(
                 &a,
                 key,
@@ -528,32 +553,43 @@ fn start_to_node(
     // it is looked up by its short name, never through the bytes of the namespace name.
     for a in e.attributes().with_checks(false) {
         let a = a.map_err(|err| VObjectError::Xml(err.to_string()))?;
-        let key = std::str::from_utf8(a.key.as_ref()).map_err(|err| VObjectError::Xml(err.to_string()))?;
+        let key =
+            std::str::from_utf8(a.key.into_inner()).map_err(|err| VObjectError::Xml(err.to_string()))?;
         if key == "xmlns" || key.starts_with("xmlns:") {
             continue;
         }
-        if let Some((attr_prefix, _)) = key.split_once(':')
-            && lookup(bindings, attr_prefix).is_none()
-        {
-            return Err(VObjectError::Xml(UNDECLARED_PREFIX.to_owned()));
+        let (attr_ns, attr_local) = if let Some((attr_prefix, local)) = key.split_once(':') {
+            let Some(ns_id) = lookup(bindings, attr_prefix) else {
+                return Err(VObjectError::Xml(UNDECLARED_PREFIX.to_owned()));
+            };
+            (ns_id, local)
+        } else {
+            (NO_NAMESPACE_ID, key)
+        };
+        if !seen_attrs.insert((attr_ns, attr_local)) {
+            return Err(VObjectError::Xml(DUPLICATE_ATTRIBUTE.to_owned()));
         }
         let val = a
             .normalized_value(quick_xml::XmlVersion::default())
             .map_err(|err| VObjectError::Xml(err.to_string()))?
             .into_owned();
-        *bytes_used = bytes_used.saturating_add(key.len().saturating_add(val.len()));
+        *bytes_used = bytes_used.saturating_add(attr_local.len().saturating_add(val.len()));
         if *bytes_used > max_bytes {
             return Err(VObjectError::LimitExceeded {
                 limit: "max_input_bytes",
                 detail: "XML retained attribute budget exceeded".to_owned(),
             });
         }
-        attrs.push((key.to_owned(), val));
+        attrs.push(XmlAttr {
+            ns_id: attr_ns,
+            local: attr_local.to_owned(),
+            value: val,
+        });
     }
     // A name without a prefix is in the default namespace, when one is declared.
     let ns_id = match lookup(bindings, prefix) {
         Some(ns_id) => ns_id,
-        None if prefix.is_empty() => 0,
+        None if prefix.is_empty() => NO_NAMESPACE_ID,
         None => return Err(VObjectError::Xml(UNDECLARED_PREFIX.to_owned())),
     };
     Ok(XmlNode {
@@ -561,8 +597,31 @@ fn start_to_node(
         name,
         attrs,
         children: Vec::new(),
+        items: Vec::new(),
         text: String::new(),
     })
+}
+
+fn push_text(cur: &mut XmlNode, s: &str) {
+    if s.is_empty() {
+        return;
+    }
+    let start = cur.text.len();
+    cur.text.push_str(s);
+    let end = cur.text.len();
+    if let Some(XmlContent::Text(range)) = cur.items.last_mut()
+        && range.end == start
+    {
+        range.end = end;
+    } else {
+        cur.items.push(XmlContent::Text(start..end));
+    }
+}
+
+fn push_child(parent: &mut XmlNode, child: XmlNode) {
+    let idx = parent.children.len();
+    parent.children.push(child);
+    parent.items.push(XmlContent::Child(idx));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -656,7 +715,7 @@ fn parse_xml_properties(
             }
             let remaining_doc_budget = limits.max_input_bytes.saturating_sub(*foreign_bytes);
             let max_this_prop = limits.max_unfolded_property_bytes.min(remaining_doc_budget);
-            let raw_xml = serialize_foreign_xml(xml_prop, prop_ns, max_this_prop)?;
+            let raw_xml = serialize_foreign_xml(xml_prop, pool, max_this_prop)?;
             *foreign_bytes = foreign_bytes.saturating_add(raw_xml.len());
             let prop = doc.create_property("XML", Some(&raw_xml), Vec::new(), Some("text"));
             parent_comp.add_property(prop);
@@ -670,9 +729,13 @@ fn parse_xml_properties(
                     "nested xCard <group> elements are not allowed".to_owned(),
                 ));
             }
-            if let Some((_, gname)) = xml_prop.attrs.iter().find(|(k, _)| k == "name") {
-                validate_xml_vobject_token(gname, "group")?;
-                let prefix = format!("{}.", gname.to_ascii_uppercase());
+            if let Some(attr) = xml_prop
+                .attrs
+                .iter()
+                .find(|a| a.ns_id == NO_NAMESPACE_ID && a.local == "name")
+            {
+                validate_xml_vobject_token(&attr.value, "group")?;
+                let prefix = format!("{}.", attr.value.to_ascii_uppercase());
                 parse_xml_properties(
                     doc,
                     &xml_prop.children,
@@ -1210,53 +1273,113 @@ fn write_structured_xml(
     Ok(())
 }
 
-fn serialize_foreign_xml(node: &XmlNode, ns: &str, max_bytes: usize) -> Result<String, VObjectError> {
+fn push_foreign_bounded(out: &mut String, s: &str, max_bytes: usize) -> Result<(), VObjectError> {
+    if out.len().saturating_add(s.len()) > max_bytes {
+        return Err(VObjectError::LimitExceeded {
+            limit: "max_unfolded_property_bytes",
+            detail: format!("foreign XML property exceeded {max_bytes} bytes"),
+        });
+    }
+    out.push_str(s);
+    Ok(())
+}
+
+fn push_escaped_foreign_xml(out: &mut String, s: &str, max_bytes: usize) -> Result<(), VObjectError> {
+    let mut last = 0usize;
+    for (i, b) in s.bytes().enumerate() {
+        let esc = match b {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'"' => "&#34;",
+            b'\'' => "&#39;",
+            b'\t' => "&#x9;",
+            b'\n' => "&#xA;",
+            b'\r' => "&#xD;",
+            _ => continue,
+        };
+        if i > last {
+            push_foreign_bounded(out, &s[last..i], max_bytes)?;
+        }
+        push_foreign_bounded(out, esc, max_bytes)?;
+        last = i + 1;
+    }
+    if last < s.len() {
+        push_foreign_bounded(out, &s[last..], max_bytes)?;
+    }
+    Ok(())
+}
+
+fn walk_foreign_xml(
+    node: &XmlNode,
+    parent_ns: u32,
+    ns_counter: &mut usize,
+    pool: &NsPool,
+    out: &mut String,
+    max_bytes: usize,
+) -> Result<(), VObjectError> {
     validate_xml_tag_name(&node.name)?;
-    let mut lower_bound = node
-        .name
-        .len()
-        .saturating_mul(2)
-        .saturating_add(ns.len())
-        .saturating_add(16)
-        .saturating_add(node.text.len());
-    for (ak, av) in &node.attrs {
-        validate_xml_tag_name(ak)?;
-        lower_bound = lower_bound
-            .saturating_add(ak.len())
-            .saturating_add(av.len())
-            .saturating_add(4);
+    push_foreign_bounded(out, "<", max_bytes)?;
+    push_foreign_bounded(out, &node.name, max_bytes)?;
+    if node.ns_id != parent_ns {
+        push_foreign_bounded(out, " xmlns=\"", max_bytes)?;
+        push_escaped_foreign_xml(out, pool.get(node.ns_id), max_bytes)?;
+        push_foreign_bounded(out, "\"", max_bytes)?;
     }
-    if lower_bound > max_bytes {
-        return Err(VObjectError::LimitExceeded {
-            limit: "max_unfolded_property_bytes",
-            detail: format!("foreign XML property exceeded {max_bytes} bytes"),
-        });
+    let mut ns_prefixes: HashMap<u32, String> = HashMap::new();
+    for attr in &node.attrs {
+        validate_xml_tag_name(&attr.local)?;
+        if attr.ns_id == XML_NAMESPACE_ID {
+            push_foreign_bounded(out, " xml:", max_bytes)?;
+            push_foreign_bounded(out, &attr.local, max_bytes)?;
+        } else if attr.ns_id != NO_NAMESPACE_ID {
+            let prefix = if let Some(existing) = ns_prefixes.get(&attr.ns_id) {
+                existing.clone()
+            } else {
+                *ns_counter += 1;
+                let generated = format!("ns{}", *ns_counter);
+                push_foreign_bounded(out, " xmlns:", max_bytes)?;
+                push_foreign_bounded(out, &generated, max_bytes)?;
+                push_foreign_bounded(out, "=\"", max_bytes)?;
+                push_escaped_foreign_xml(out, pool.get(attr.ns_id), max_bytes)?;
+                push_foreign_bounded(out, "\"", max_bytes)?;
+                ns_prefixes.insert(attr.ns_id, generated.clone());
+                generated
+            };
+            push_foreign_bounded(out, " ", max_bytes)?;
+            push_foreign_bounded(out, &prefix, max_bytes)?;
+            push_foreign_bounded(out, ":", max_bytes)?;
+            push_foreign_bounded(out, &attr.local, max_bytes)?;
+        } else {
+            push_foreign_bounded(out, " ", max_bytes)?;
+            push_foreign_bounded(out, &attr.local, max_bytes)?;
+        }
+        push_foreign_bounded(out, "=\"", max_bytes)?;
+        push_escaped_foreign_xml(out, &attr.value, max_bytes)?;
+        push_foreign_bounded(out, "\"", max_bytes)?;
     }
-    let mut writer = XmlWriter::new(Vec::with_capacity(lower_bound));
-    let mut start = BytesStart::new(node.name.as_str());
-    start.push_attribute(("xmlns", ns));
-    for (ak, av) in &node.attrs {
-        start.push_attribute((ak.as_str(), av.as_str()));
+    push_foreign_bounded(out, ">", max_bytes)?;
+    for item in &node.items {
+        match item {
+            XmlContent::Child(idx) => {
+                walk_foreign_xml(&node.children[*idx], node.ns_id, ns_counter, pool, out, max_bytes)?;
+            }
+            XmlContent::Text(range) => {
+                push_escaped_foreign_xml(out, &node.text[range.clone()], max_bytes)?;
+            }
+        }
     }
-    writer
-        .write_event(Event::Start(start))
-        .map_err(|e| VObjectError::Xml(e.to_string()))?;
-    if !node.text.is_empty() {
-        writer
-            .write_event(Event::Text(BytesText::new(&node.text)))
-            .map_err(|e| VObjectError::Xml(e.to_string()))?;
-    }
-    writer
-        .write_event(Event::End(BytesEnd::new(node.name.as_str())))
-        .map_err(|e| VObjectError::Xml(e.to_string()))?;
-    let bytes = writer.into_inner();
-    if bytes.len() > max_bytes {
-        return Err(VObjectError::LimitExceeded {
-            limit: "max_unfolded_property_bytes",
-            detail: format!("foreign XML property exceeded {max_bytes} bytes"),
-        });
-    }
-    String::from_utf8(bytes).map_err(|e| VObjectError::Xml(e.to_string()))
+    push_foreign_bounded(out, "</", max_bytes)?;
+    push_foreign_bounded(out, &node.name, max_bytes)?;
+    push_foreign_bounded(out, ">", max_bytes)?;
+    Ok(())
+}
+
+fn serialize_foreign_xml(node: &XmlNode, pool: &NsPool, max_bytes: usize) -> Result<String, VObjectError> {
+    let mut out = String::new();
+    let mut ns_counter = 0usize;
+    walk_foreign_xml(node, NO_NAMESPACE_ID, &mut ns_counter, pool, &mut out, max_bytes)?;
+    Ok(out)
 }
 
 fn validate_xml_vobject_token(token: &str, kind: &str) -> Result<(), VObjectError> {

@@ -125,7 +125,7 @@ fn a_whitespace_character_in_a_namespace_name_is_a_space_only_when_it_is_written
                  <a:summary xmlns:a=\"urn:x{written}a\"><a:text>x</a:text></a:summary>\
                  </properties></vcalendar></icalendar>"
             )),
-            "BEGIN:VCALENDAR\r\nXML:<summary xmlns=\"urn:x a\"></summary>\r\nEND:VCALENDAR\r\n",
+            "BEGIN:VCALENDAR\r\nXML:<summary xmlns=\"urn:x a\"><text>x</text></summary>\r\nEND:VCALENDAR\r\n",
             "{written:?}"
         );
     }
@@ -155,7 +155,7 @@ fn the_declarations_of_an_element_are_in_scope_over_its_whole_start_tag() {
              <a:summary xmlns:a=\"urn:x\"><a:text>x</a:text></a:summary>\
              <a:summary><a:text>y</a:text></a:summary></properties></vcalendar></icalendar>"
         )),
-        "BEGIN:VCALENDAR\r\nXML:<summary xmlns=\"urn:x\"></summary>\r\nSUMMARY:y\r\nEND:VCALENDAR\r\n"
+        "BEGIN:VCALENDAR\r\nXML:<summary xmlns=\"urn:x\"><text>x</text></summary>\r\nSUMMARY:y\r\nEND:VCALENDAR\r\n"
     );
     // `xmlns=""` ends the default namespace for what is inside, as in PHP's parser.
     assert_eq!(
@@ -163,7 +163,89 @@ fn the_declarations_of_an_element_are_in_scope_over_its_whole_start_tag() {
             "<icalendar xmlns=\"{XCAL}\"><vcalendar><properties xmlns=\"\">\
              <summary><text>x</text></summary></properties></vcalendar></icalendar>"
         )),
-        "BEGIN:VCALENDAR\r\nXML:<summary xmlns=\"\"></summary>\r\nEND:VCALENDAR\r\n"
+        "BEGIN:VCALENDAR\r\nXML:<summary><text>x</text></summary>\r\nEND:VCALENDAR\r\n"
+    );
+}
+
+#[test]
+fn foreign_xml_properties_match_shared_fixtures() {
+    let raw = include_str!("../../../conformance/xml_properties.json");
+    let fixture: serde_json::Value = serde_json::from_str(raw).unwrap();
+    let cases = fixture["cases"].as_array().unwrap();
+    assert!(cases.len() >= 2);
+    for case in cases {
+        let id = case["id"].as_str().unwrap();
+        let input = case["input"].as_str().unwrap();
+        let expected = case["serialized"].as_str().unwrap();
+        assert_eq!(mime_dir(input), expected, "shared fixture {id}");
+    }
+    // Mixed text, nested namespaces, and xCard foreign XML properties.
+    assert_eq!(
+        mime_dir(&format!(
+            "<vcards xmlns=\"{XCARD}\"><vcard><a:ext xmlns:a=\"urn:x\" xml:lang=\"en\" a:k=\"1\" a:m=\"2\">\
+             hi<b:inner xmlns:b=\"urn:y\" b:flag=\"yes\">there</b:inner>!</a:ext></vcard></vcards>"
+        )),
+        "BEGIN:VCARD\r\nVERSION:4.0\r\n\
+         XML:<ext xmlns=\"urn:x\" xml:lang=\"en\" xmlns:ns1=\"urn:x\" ns1:k=\"1\" ns1:m=\"2\">\r\n \
+         hi<inner xmlns=\"urn:y\" xmlns:ns2=\"urn:y\" ns2:flag=\"yes\">there</inner>!</ex\r\n \
+         t>\r\nEND:VCARD\r\n"
+    );
+    // Foreign XML child elements respect max_unfolded_property_bytes.
+    let mut tight = Limits::default();
+    tight.max_unfolded_property_bytes = 32;
+    let xml = format!(
+        "<icalendar xmlns=\"{XCAL}\"><vcalendar><properties>\
+         <a:note xmlns:a=\"urn:x\"><a:child>01234567890123456789</a:child></a:note>\
+         </properties></vcalendar></icalendar>"
+    );
+    assert!(matches!(
+        Reader::read_xml_with_limits(&xml, tight),
+        Err(VObjectError::LimitExceeded {
+            limit: "max_unfolded_property_bytes",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn duplicate_attributes_on_an_element_are_refused() {
+    const DUPLICATE: &str = "an element has the same attribute more than once";
+    for attrs in [
+        r#"a="1" a="2""#,
+        r#"xmlns:p="urn:u" xmlns:p="urn:u""#,
+        r#"xmlns="urn:u1" xmlns="urn:u2""#,
+        r#"xmlns:xml="http://www.w3.org/XML/1998/namespace" xmlns:xml="http://www.w3.org/XML/1998/namespace""#,
+        r#"xmlns:p="urn:u" xmlns:q="urn:u" p:a="1" q:a="2""#,
+        r#"xmlns:p="urn:u" p:a="1" p:a="2""#,
+        r#"xml:lang="en" xml:lang="nl""#,
+    ] {
+        let xcal = format!(
+            "<icalendar xmlns=\"{XCAL}\"><vcalendar><properties>\
+             <summary {attrs}><text>x</text></summary>\
+             </properties></vcalendar></icalendar>"
+        );
+        assert_eq!(xml_error(&xcal), DUPLICATE, "xCal {attrs}");
+        let xcard =
+            format!("<vcards xmlns=\"{XCARD}\"><vcard><fn {attrs}><text>x</text></fn></vcard></vcards>");
+        assert_eq!(xml_error(&xcard), DUPLICATE, "xCard {attrs}");
+    }
+    // Distinct namespaces or unprefixed + prefixed with the same local name are valid XML.
+    assert_eq!(
+        mime_dir(&format!(
+            "<icalendar xmlns=\"{XCAL}\"><vcalendar><properties>\
+             <summary xmlns:p=\"urn:u1\" xmlns:q=\"urn:u2\" a=\"1\" p:a=\"2\" q:a=\"3\"><text>x</text></summary>\
+             </properties></vcalendar></icalendar>"
+        )),
+        "BEGIN:VCALENDAR\r\nSUMMARY:x\r\nEND:VCALENDAR\r\n"
+    );
+    // A prefixed `name` attribute on `<group>` is not the xCard group name.
+    assert_eq!(
+        mime_dir(&format!(
+            "<vcards xmlns=\"{XCARD}\" xmlns:p=\"{XCARD}\"><vcard>\
+             <p:group p:name=\"a\"><p:fn><p:text>Jane</p:text></p:fn></p:group>\
+             </vcard></vcards>"
+        )),
+        "BEGIN:VCARD\r\nVERSION:4.0\r\nEND:VCARD\r\n"
     );
 }
 

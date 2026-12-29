@@ -1,0 +1,20 @@
+{
+  "description": "Shared fixtures for xCal/xCard foreign XML properties where both Rust and Go ports deliberately diverge from sabre/vobject 5.0.0 to emit valid XML and preserve child elements.",
+  "cases": [
+    {
+      "id": "xml-property-prefixed-attributes",
+      "input": "<icalendar xmlns=\"urn:ietf:params:xml:ns:icalendar-2.0\"><vcalendar><properties><a:note xmlns:a=\"urn:x\" xml:lang=\"en\" a:k=\"v\">hi</a:note></properties></vcalendar></icalendar>",
+      "serialized": "BEGIN:VCALENDAR\r\nXML:<note xmlns=\"urn:x\" xml:lang=\"en\" xmlns:ns1=\"urn:x\" ns1:k=\"v\">hi</note>\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "xml-property-child-elements",
+      "input": "<icalendar xmlns=\"urn:ietf:params:xml:ns:icalendar-2.0\"><vcalendar><properties><a:note xmlns:a=\"urn:x\"><a:b>hi</a:b></a:note></properties></vcalendar></icalendar>",
+      "serialized": "BEGIN:VCALENDAR\r\nXML:<note xmlns=\"urn:x\"><b>hi</b></note>\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "xml-property-prefixed-attributes-and-children",
+      "input": "<icalendar xmlns=\"urn:ietf:params:xml:ns:icalendar-2.0\"><vcalendar><properties><a:summary xmlns:a=\"urn:x\" xml:lang=\"nl\" a:k=\"v\"><a:text>hi</a:text></a:summary></properties></vcalendar></icalendar>",
+      "serialized": "BEGIN:VCALENDAR\r\nXML:<summary xmlns=\"urn:x\" xml:lang=\"nl\" xmlns:ns1=\"urn:x\" ns1:k=\"v\"><text>\r\n hi</text></summary>\r\nEND:VCALENDAR\r\n"
+    }
+  ]
+}

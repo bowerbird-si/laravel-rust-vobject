@@ -63,6 +63,27 @@
                 "error": true,
                 "exception": "LibXMLException"
             }
+        },
+        "xcal-read-error-dup-attr": {
+            "ability": "reader.read_xml",
+            "expected": {
+                "error": true,
+                "exception": "LibXMLException"
+            }
+        },
+        "xcal-read-error-dup-xmlns-prefix": {
+            "ability": "reader.read_xml",
+            "expected": {
+                "error": true,
+                "exception": "LibXMLException"
+            }
+        },
+        "xcal-read-error-dup-ns-attr": {
+            "ability": "reader.read_xml",
+            "expected": {
+                "error": true,
+                "exception": "LibXMLException"
+            }
         }
     }
 }

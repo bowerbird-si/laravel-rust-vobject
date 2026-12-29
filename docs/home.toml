@@ -1,5 +1,5 @@
 tagline = "Rust port of sabre/vobject: iCalendar, vCard, jCal/jCard, and xCal/xCard parsing, validation, and recurrence expansion."
-lead = "Parses, validates, repairs, converts, and expands RFC 5545 iCalendar, RFC 6350/2426 vCard, jCal/jCard JSON, and xCal/xCard XML documents with bounded resource limits for untrusted uploads and Laravel for Rust validation and response helpers. Verified against 102 PHP-generated fixtures from sabre/vobject 5.0.0."
+lead = "Parses, validates, repairs, converts, and expands RFC 5545 iCalendar, RFC 6350/2426 vCard, jCal/jCard JSON, and xCal/xCard XML documents with bounded resource limits for untrusted uploads and Laravel for Rust validation and response helpers. Verified against 105 PHP-generated fixtures from sabre/vobject 5.0.0."
 install = "cargo add laravel-rust-vobject"
 
 [[feature]]
