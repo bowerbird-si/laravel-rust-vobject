@@ -1,7 +1,7 @@
 # laravel-rust-vobject
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-vobject/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-vobject/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-vobject?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-vobject) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-vobject?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-vobject) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20102%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT AND BSD-3-Clause AND Unicode-DFS-2016](https://img.shields.io/badge/licence-MIT%20AND%20BSD--3--Clause%20AND%20Unicode--DFS--2016-blue?style=flat)](#status-and-licence)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-vobject/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-vobject/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-vobject?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-vobject) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-vobject?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-vobject) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20102%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT AND BSD-3-Clause AND Unicode-DFS-2016](https://img.shields.io/badge/licence-MIT%20AND%20BSD--3--Clause%20AND%20Unicode--DFS--2016-blue?style=flat)](#status-and-licence) [![Discord](https://img.shields.io/badge/community-Discord-5865F2?style=flat&logo=discord)](https://bowerbird.si/community)
 <!-- /kit:badges -->
 
 Rust port of [`sabre/vobject`](https://github.com/sabre-io/vobject): iCalendar, vCard, jCal/jCard, and xCal/xCard parsing, validation, and recurrence expansion.
@@ -103,7 +103,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-vobject/blob/main/d
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-18 tests · 102 PHP fixtures · 5 fuzz targets (counted by `kit readme`)
+29 tests · 102 PHP fixtures · 5 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
@@ -128,10 +128,10 @@ Ported from [`sabre/vobject`](https://github.com/sabre-io/vobject) 5.0.0 and [`s
 Maintenance status: active.
 
 <!-- kit:licence -->
-Licence: `MIT AND BSD-3-Clause AND Unicode-DFS-2016`. The [MIT licence](LICENSE) covers the code.
+Licence: `MIT AND BSD-3-Clause AND Unicode-DFS-2016`. See the [MIT licence](LICENSE).
 
-- `laravel-rust-vobject`: `MIT AND BSD-3-Clause AND Unicode-DFS-2016`. See [NOTICE](https://github.com/bowerbird-si/laravel-rust-vobject/blob/main/crates/laravel-rust-vobject/NOTICE) and [LICENSES/](https://github.com/bowerbird-si/laravel-rust-vobject/tree/main/crates/laravel-rust-vobject/LICENSES/) for bundled data.
-- `laravel-rust-vobject-core`: `MIT AND BSD-3-Clause AND Unicode-DFS-2016`. See [NOTICE](https://github.com/bowerbird-si/laravel-rust-vobject/blob/main/crates/laravel-rust-vobject-core/NOTICE) and [LICENSES/](https://github.com/bowerbird-si/laravel-rust-vobject/tree/main/crates/laravel-rust-vobject-core/LICENSES/) for bundled data.
+- `laravel-rust-vobject`: `MIT AND BSD-3-Clause AND Unicode-DFS-2016`. See [NOTICE](https://github.com/bowerbird-si/laravel-rust-vobject/blob/main/crates/laravel-rust-vobject/NOTICE) and [LICENSES/](https://github.com/bowerbird-si/laravel-rust-vobject/tree/main/crates/laravel-rust-vobject/LICENSES/) for third-party licences.
+- `laravel-rust-vobject-core`: `MIT AND BSD-3-Clause AND Unicode-DFS-2016`. See [NOTICE](https://github.com/bowerbird-si/laravel-rust-vobject/blob/main/crates/laravel-rust-vobject-core/NOTICE) and [LICENSES/](https://github.com/bowerbird-si/laravel-rust-vobject/tree/main/crates/laravel-rust-vobject-core/LICENSES/) for third-party licences.
 <!-- /kit:licence -->
 
 Community package, not affiliated with Laravel.
