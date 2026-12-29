@@ -86,6 +86,12 @@ laravel-rust-vobject = "0.3"
 
 If you use only `laravel-rust-vobject-core`, update it to `"0.3"`. The core crate remains independent of Laravel.
 
+## [0.2.1] - 2026-12-30
+
+### Fixed
+
+- Handle XML namespace declarations more strictly in xCal and xCard.
+
 ## [0.2.0] - 2026-12-17
 
 Requires `laravel-rust` 0.4 (was 0.3).
@@ -116,6 +122,12 @@ laravel-rust-vobject = "0.2"
 ```
 
 If you use only `laravel-rust-vobject-core`, update it to `"0.2"`. The core crate remains independent of Laravel.
+
+## [0.1.1] - 2026-12-30
+
+### Fixed
+
+- Handle XML namespace declarations more strictly.
 
 ## [0.1.0] - 2026-12-15
 
