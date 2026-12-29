@@ -2,7 +2,7 @@
 
 Rust port of sabre/vobject: iCalendar, vCard, jCal/jCard, and xCal/xCard parsing, validation, and recurrence expansion.
 
-This package follows the bowerbird-si [package standards](https://github.com/bowerbird-si/package-kit/blob/9f341458eac10a9f8cda5a7d7efe4f4950c8a3a0/STANDARDS.md)
+This package follows the bowerbird-si [package standards](https://github.com/bowerbird-si/package-kit/blob/01971d3af8faa5b8640f001c40e07d41840d1799/STANDARDS.md)
 at the kit commit pinned in `kit.toml`. The skills in `.agents/skills/` teach the workflows; read the
 matching one before you start:
 
