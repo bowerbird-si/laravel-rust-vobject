@@ -50,6 +50,8 @@ If you use only `laravel-rust-vobject-core`, update it to `"0.4"`. The core crat
 
 ## [0.3.0] - 2026-12-24
 
+**Yanked.** For the adapter or the core crate, upgrade to 0.3.1 for stricter XML namespace handling.
+
 Requires `laravel-rust` 0.5 (was 0.4).
 
 ### Changed
@@ -94,6 +96,8 @@ If you use only `laravel-rust-vobject-core`, update it to `"0.3"`. The core crat
 
 ## [0.2.0] - 2026-12-17
 
+**Yanked.** For the adapter or the core crate, upgrade to 0.2.1 for stricter XML namespace handling.
+
 Requires `laravel-rust` 0.4 (was 0.3).
 
 ### Changed
@@ -130,6 +134,8 @@ If you use only `laravel-rust-vobject-core`, update it to `"0.2"`. The core crat
 - Handle XML namespace declarations more strictly.
 
 ## [0.1.0] - 2026-12-15
+
+**Yanked.** For the adapter or the core crate, upgrade to 0.1.1 for stricter XML namespace handling.
 
 ### Added
 
